@@ -503,7 +503,6 @@ export function InternalUploadForm() {
               disableActions={isSubmitting}
             />
 
-            <input type="hidden" name="title" value={submissionTitle} />
             <input
               type="hidden"
               name="sourceObjectKey"
@@ -511,47 +510,64 @@ export function InternalUploadForm() {
             />
 
             {activeStep === "tags" ? (
-              <TagsInput
-                name="tags"
-                addOnPaste
-                blurBehavior="add"
-                delimiter=","
-                editable
-                max={12}
-                disabled={isSubmitting}
-                onValidate={isValidTag}
-                onValueChange={(nextTags) =>
-                  setTags(normalizeTagValues(nextTags))
-                }
-                value={tags}
-              >
-                {({ value }) => (
-                  <>
-                    <div className="grid gap-1">
-                      <TagsInputLabel>Tags</TagsInputLabel>
-                      <p className="text-muted-foreground text-sm font-semibold">
-                        Tags help people find your Wavv. Separate with commas to
-                        add multiple tags.
-                      </p>
-                    </div>
-                    <TagsInputList>
-                      {value.map((tag) => (
-                        <TagsInputItem key={tag} value={tag}>
-                          {tag}
-                        </TagsInputItem>
-                      ))}
-                      <TagsInputInput
-                        placeholder={
-                          value.length ? "Add tag" : "no, wow, angry, laughing"
-                        }
-                        autoComplete="off"
-                        disabled={isSubmitting}
-                        onKeyDown={handleTagInputKeyDown}
-                      />
-                    </TagsInputList>
-                  </>
-                )}
-              </TagsInput>
+              <div className="grid gap-4">
+                <label className="grid gap-2" htmlFor="title">
+                  <span className="text-muted-foreground text-sm font-black">
+                    Title
+                  </span>
+                  <Input
+                    key={submissionTitle}
+                    id="title"
+                    name="title"
+                    defaultValue={submissionTitle}
+                    disabled={isSubmitting}
+                  />
+                </label>
+
+                <TagsInput
+                  name="tags"
+                  addOnPaste
+                  blurBehavior="add"
+                  delimiter=","
+                  editable
+                  max={12}
+                  disabled={isSubmitting}
+                  onValidate={isValidTag}
+                  onValueChange={(nextTags) =>
+                    setTags(normalizeTagValues(nextTags))
+                  }
+                  value={tags}
+                >
+                  {({ value }) => (
+                    <>
+                      <div className="grid gap-1">
+                        <TagsInputLabel>Tags</TagsInputLabel>
+                        <p className="text-muted-foreground text-sm font-semibold">
+                          Tags help people find your Wavv. Separate with commas
+                          to add multiple tags.
+                        </p>
+                      </div>
+                      <TagsInputList>
+                        {value.map((tag) => (
+                          <TagsInputItem key={tag} value={tag}>
+                            {tag}
+                          </TagsInputItem>
+                        ))}
+                        <TagsInputInput
+                          placeholder={
+                            value.length
+                              ? "Add tag"
+                              : "no, wow, angry, laughing"
+                          }
+                          autoComplete="off"
+                          disabled={isSubmitting}
+                          onKeyDown={handleTagInputKeyDown}
+                        />
+                      </TagsInputList>
+                    </>
+                  )}
+                </TagsInput>
+              </div>
             ) : null}
           </>
         ) : null}
