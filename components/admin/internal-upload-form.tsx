@@ -1335,16 +1335,16 @@ function MediaScrubber({
       className={
         isCompactCoverPreview
           ? "relative w-full overflow-visible"
-          : "border-border bg-card relative overflow-hidden rounded-[8px] border"
+          : "border-border bg-card relative mx-auto overflow-hidden rounded-[8px] border"
       }
+      style={isCompactCoverPreview ? undefined : mediaFrameStyle}
     >
       <div
         className={
           isCompactCoverPreview
             ? "border-border relative mx-auto aspect-square w-full max-w-80 overflow-hidden rounded-[8px] border bg-black"
-            : "relative mx-auto overflow-hidden bg-[#1e1c19]"
+            : "relative h-full w-full overflow-hidden bg-[#1e1c19]"
         }
-        style={isCompactCoverPreview ? undefined : mediaFrameStyle}
       >
         {isVideo ? (
           <video
@@ -2246,9 +2246,13 @@ function getMediaFrameStyle(dimensions: MediaDimensions | null): CSSProperties {
   const aspectRatio = `${dimensions.width} / ${dimensions.height}`;
 
   if (dimensions.height > dimensions.width) {
+    const maxFrameHeight = "min(68vh, 42rem)";
+    const frameRatio = dimensions.width / dimensions.height;
+
     return {
       aspectRatio,
-      height: "min(68vh, 42rem)",
+      width: `min(100%, ${68 * frameRatio}vh, ${42 * frameRatio}rem)`,
+      maxHeight: maxFrameHeight,
       maxWidth: "100%",
     };
   }
