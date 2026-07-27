@@ -32,6 +32,9 @@ describe("trim range validation", () => {
   it("caps trim selections at 10 seconds", () => {
     expect(validateTrimRange({ startSeconds: 2, endSeconds: 12 })).toBeNull();
     expect(
+      validateTrimRange({ startSeconds: 1.1, endSeconds: 11.1000000001 }),
+    ).toBeNull();
+    expect(
       validateTrimRange({ startSeconds: 2, endSeconds: 12.1 }),
     ).toMatchInlineSnapshot(`"Trim selection must be 10 seconds or less."`);
   });
