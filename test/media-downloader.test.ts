@@ -134,7 +134,9 @@ describe("source media downloader", () => {
     globalThis.fetch = vi.fn(async (input) => {
       const requestUrl = new URL(String(input));
 
-      expect(requestUrl.hostname).toBe("youtube-media-downloader.p.rapidapi.com");
+      expect(requestUrl.hostname).toBe(
+        "youtube-media-downloader.p.rapidapi.com",
+      );
       expect(requestUrl.pathname).toBe("/v2/video/details");
       expect(requestUrl.searchParams.get("videoId")).toBe("A3dtwxN3R_M");
       expect(requestUrl.searchParams.get("urlAccess")).toBe("normal");
@@ -143,7 +145,22 @@ describe("source media downloader", () => {
 
       return Response.json({
         title: "Short clip",
-        formats: [{ url: "https://cdn.example.com/youtube-source.mp4" }],
+        videos: {
+          items: [
+            {
+              url: "https://cdn.example.com/youtube-video-only.mp4",
+              mimeType: 'video/mp4; codecs="avc1.4d401f"',
+              quality: "480p",
+              hasAudio: false,
+            },
+            {
+              url: "https://cdn.example.com/youtube-source.mp4",
+              mimeType: 'video/mp4; codecs="avc1.42001E, mp4a.40.2"',
+              quality: "360p",
+              hasAudio: true,
+            },
+          ],
+        },
       });
     }) as typeof fetch;
 
@@ -161,63 +178,66 @@ describe("source media downloader", () => {
     });
   });
 
-  it("falls back to proxied Social Media Video Downloader for YouTube", async () => {
+  it("does not fall back to silent YouTube video-only streams", async () => {
     process.env.RAPIDAPI_KEY = "test-key";
-    const seenHosts: string[] = [];
 
     globalThis.fetch = vi.fn(async (input) => {
       const requestUrl = new URL(String(input));
-      seenHosts.push(requestUrl.hostname);
-
-      if (requestUrl.hostname === "youtube-media-downloader.p.rapidapi.com") {
-        return new Response(
-          JSON.stringify({
-            errorId: "UnexpectedError",
-            reason: "Unexpected error occurred.",
-          }),
-          {
-            status: 403,
-            headers: { "content-type": "application/json" },
-          },
-        );
-      }
 
       expect(requestUrl.hostname).toBe(
-        "social-media-video-downloader.p.rapidapi.com",
+        "youtube-media-downloader.p.rapidapi.com",
       );
-      expect(requestUrl.pathname).toBe("/youtube/v3/video/details");
-      expect(requestUrl.searchParams.get("videoId")).toBe("YV9I89ndkKY");
-      expect(requestUrl.searchParams.get("urlAccess")).toBe("proxied");
 
+      return new Response(
+        JSON.stringify({
+          errorId: "UnexpectedError",
+          reason: "Unexpected error occurred.",
+        }),
+        {
+          status: 403,
+          headers: { "content-type": "application/json" },
+        },
+      );
+    }) as typeof fetch;
+
+    await expect(
+      resolveRapidApiMedia({
+        provider: "youtube",
+        url: "https://www.youtube.com/watch?v=YV9I89ndkKY",
+      }),
+    ).rejects.toThrow("youtube-media-downloader");
+  });
+
+  it("rejects YouTube payloads without an audio-video stream", async () => {
+    process.env.RAPIDAPI_KEY = "test-key";
+
+    globalThis.fetch = vi.fn(async () => {
       return Response.json({
-        contents: [
-          {
-            videos: [
-              {
-                url: "https://api-v3.smvd.xyz/youtube/utils/redirector/source",
-              },
-            ],
-          },
-        ],
+        videos: {
+          items: [
+            {
+              url: "https://cdn.example.com/youtube-video-only.mp4",
+              mimeType: 'video/mp4; codecs="avc1.4d401f"',
+              quality: "480p",
+              hasAudio: false,
+            },
+            {
+              url: "https://cdn.example.com/youtube-video-only-360.mp4",
+              mimeType: 'video/mp4; codecs="avc1.4d401e"',
+              quality: "360p",
+              hasAudio: false,
+            },
+          ],
+        },
       });
     }) as typeof fetch;
 
-    const resolved = await resolveRapidApiMedia({
-      provider: "youtube",
-      url: "https://www.youtube.com/watch?v=YV9I89ndkKY",
-    });
-
-    expect(seenHosts).toEqual([
-      "youtube-media-downloader.p.rapidapi.com",
-      "social-media-video-downloader.p.rapidapi.com",
-    ]);
-    expect(resolved).toMatchObject({
-      provider: "youtube",
-      mediaUrl: "https://api-v3.smvd.xyz/youtube/utils/redirector/source",
-      filename: "source-youtube.mp4",
-      host: "social-media-video-downloader.p.rapidapi.com",
-      endpoint: "/youtube/v3/video/details",
-    });
+    await expect(
+      resolveRapidApiMedia({
+        provider: "youtube",
+        url: "https://www.youtube.com/watch?v=YV9I89ndkKY",
+      }),
+    ).rejects.toThrow("downloadable media URL");
   });
 
   it("falls back to the TikTok-specific API when the primary returns no media", async () => {
@@ -228,7 +248,9 @@ describe("source media downloader", () => {
       const requestUrl = new URL(String(input));
       seenHosts.push(requestUrl.hostname);
 
-      if (requestUrl.hostname === "social-media-video-downloader.p.rapidapi.com") {
+      if (
+        requestUrl.hostname === "social-media-video-downloader.p.rapidapi.com"
+      ) {
         return Response.json({ message: "No video available" });
       }
 

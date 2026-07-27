@@ -60,7 +60,9 @@ export async function* resolveRapidApiMediaCandidates(input: {
   for (const request of requests) {
     try {
       const payload = await requestRapidApiJson(request);
-      const mediaUrl = bestMediaUrl(payload);
+      const mediaUrl = bestMediaUrl(payload, {
+        requireAudio: input.provider === "youtube",
+      });
 
       if (!mediaUrl) {
         errors.push(`${request.id} did not return a downloadable media URL.`);
@@ -140,15 +142,7 @@ function buildRapidApiRequests(provider: MediaProvider, sourceUrl: string) {
   });
 
   if (provider === "youtube") {
-    return [
-      primary,
-      buildRapidApiRequest({
-        provider,
-        sourceUrl,
-        profile: youtubeSocialMediaRequest(sourceUrl),
-        envPrefix: "RAPIDAPI_YOUTUBE_FALLBACK_DOWNLOADER",
-      }),
-    ];
+    return [primary];
   }
 
   if (provider !== "tiktok") {
@@ -279,20 +273,31 @@ function tiktokFallbackRequest(sourceUrl: string): RapidApiRequestProfile {
   };
 }
 
-function youtubeSocialMediaRequest(sourceUrl: string): RapidApiRequestProfile {
-  return {
-    id: "social-media-video-downloader-youtube",
-    host: socialMediaDownloaderHost,
-    method: "GET",
-    endpoint: "/youtube/v3/video/details",
-    query: {
-      videoId: youtubeVideoId(sourceUrl),
-      urlAccess: process.env.RAPIDAPI_YOUTUBE_FALLBACK_URL_ACCESS ?? "proxied",
-    },
-  };
+async function requestRapidApiJson(
+  request: ReturnType<typeof buildRapidApiRequest>,
+) {
+  const maxAttempts = 3;
+  let lastError: Error | null = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      return await requestRapidApiJsonOnce(request);
+    } catch (error) {
+      lastError =
+        error instanceof Error ? error : new Error("RapidAPI failed.");
+
+      if (!isRetryableRapidApiError(lastError) || attempt === maxAttempts) {
+        throw lastError;
+      }
+
+      await sleep(400 * attempt);
+    }
+  }
+
+  throw lastError ?? new Error("RapidAPI failed.");
 }
 
-async function requestRapidApiJson(
+async function requestRapidApiJsonOnce(
   request: ReturnType<typeof buildRapidApiRequest>,
 ) {
   const controller = new AbortController();
@@ -327,9 +332,19 @@ async function requestRapidApiJson(
   }
 }
 
-function bestMediaUrl(payload: unknown) {
+function isRetryableRapidApiError(error: Error) {
+  return /HTTP (403|408|409|425|429|5\d\d)/.test(error.message);
+}
+
+function bestMediaUrl(
+  payload: unknown,
+  options: { requireAudio?: boolean } = {},
+) {
   const candidates = collectUrlCandidates(payload)
     .filter((candidate) => isProbablyMediaUrl(candidate.url))
+    .filter(
+      (candidate) => !options.requireAudio || candidateHasAudio(candidate),
+    )
     .sort((a, b) => scoreUrlCandidate(b) - scoreUrlCandidate(a));
 
   return candidates[0]?.url;
@@ -338,7 +353,7 @@ function bestMediaUrl(payload: unknown) {
 function collectUrlCandidates(
   value: unknown,
   pathParts: string[] = [],
-  output: Array<{ url: string; path: string; label: string }> = [],
+  output: UrlCandidate[] = [],
 ) {
   if (!value) {
     return output;
@@ -366,6 +381,21 @@ function collectUrlCandidates(
 
   if (typeof value === "object") {
     for (const [key, child] of Object.entries(value)) {
+      if (typeof child === "string" && isHttpUrl(child)) {
+        output.push({
+          url: child,
+          path: [...pathParts, key].join("."),
+          label: String(
+            valueOfKey(value, ["label", "quality", "qualityLabel"]) ?? key,
+          ),
+          mimeType: stringValue(
+            valueOfKey(value, ["mimeType", "mime_type", "contentType"]),
+          ),
+          hasAudio: booleanValue(valueOfKey(value, ["hasAudio"])),
+        });
+        continue;
+      }
+
       collectUrlCandidates(child, [...pathParts, key], output);
     }
   }
@@ -373,16 +403,24 @@ function collectUrlCandidates(
   return output;
 }
 
-function scoreUrlCandidate(candidate: {
+type UrlCandidate = {
   url: string;
   path: string;
   label: string;
-}) {
+  mimeType?: string;
+  hasAudio?: boolean;
+};
+
+function scoreUrlCandidate(candidate: UrlCandidate) {
   let score = 0;
-  const haystack = `${candidate.path} ${candidate.url}`.toLowerCase();
+  const haystack =
+    `${candidate.path} ${candidate.url} ${candidate.mimeType ?? ""}`.toLowerCase();
 
   if (haystack.includes(".mp4")) score += 40;
   if (haystack.includes("video")) score += 20;
+  if (candidate.hasAudio) score += 80;
+  if (candidate.hasAudio === false) score -= 80;
+  if (haystack.includes("mp4a")) score += 80;
   if (haystack.includes("download")) score += 15;
   if (haystack.includes("render")) score += 10;
   if (haystack.includes("redirector")) score += 10;
@@ -393,6 +431,13 @@ function scoreUrlCandidate(candidate: {
   if (haystack.includes("audio")) score -= 10;
 
   return score;
+}
+
+function candidateHasAudio(candidate: UrlCandidate) {
+  const haystack =
+    `${candidate.path} ${candidate.url} ${candidate.mimeType ?? ""}`.toLowerCase();
+
+  return candidate.hasAudio === true || haystack.includes("mp4a");
 }
 
 function isProbablyMediaUrl(url: string) {
@@ -453,6 +498,24 @@ function findByKeys(value: unknown, keys: string[]): unknown {
   }
 
   return undefined;
+}
+
+function valueOfKey(value: object, keys: string[]) {
+  for (const key of keys) {
+    if (key in value) {
+      return (value as Record<string, unknown>)[key];
+    }
+  }
+
+  return undefined;
+}
+
+function stringValue(value: unknown) {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+function booleanValue(value: unknown) {
+  return typeof value === "boolean" ? value : undefined;
 }
 
 function youtubeVideoId(sourceUrl: string) {
@@ -543,4 +606,8 @@ function requireRapidApiKey() {
   }
 
   return key;
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
