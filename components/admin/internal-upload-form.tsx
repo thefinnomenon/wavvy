@@ -1495,8 +1495,14 @@ function CoverImagePreview({
 }) {
   const coverVideoRef = useRef<HTMLVideoElement | null>(null);
   const audioVideoRef = useRef<HTMLVideoElement | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [coverDimensions, setCoverDimensions] =
+    useState<MediaDimensions | null>(null);
+  const coverFrameStyle = getCoverFrameStyle({
+    dimensions: coverDimensions,
+    cropX,
+    cropY,
+  });
 
   useEffect(() => {
     const video = coverVideoRef.current;
@@ -1507,57 +1513,20 @@ function CoverImagePreview({
 
     const previewVideo = video;
 
-    function drawCoverFrame() {
-      const canvas = canvasRef.current;
-
-      if (
-        !canvas ||
-        previewVideo.videoWidth <= 0 ||
-        previewVideo.videoHeight <= 0
-      ) {
+    function syncCoverDimensions() {
+      if (previewVideo.videoWidth <= 0 || previewVideo.videoHeight <= 0) {
         return;
       }
 
-      const context = canvas.getContext("2d");
-
-      if (!context) {
-        return;
-      }
-
-      const sourceSize = Math.min(
-        previewVideo.videoWidth,
-        previewVideo.videoHeight,
-        previewVideo.videoWidth * COVER_CROP_SIZE_RATIO,
-      );
-      const sourceX = clampNumber(
-        cropX * previewVideo.videoWidth - sourceSize / 2,
-        0,
-        previewVideo.videoWidth - sourceSize,
-      );
-      const sourceY = clampNumber(
-        cropY * previewVideo.videoHeight - sourceSize / 2,
-        0,
-        previewVideo.videoHeight - sourceSize,
-      );
-
-      try {
-        context.drawImage(
-          previewVideo,
-          sourceX,
-          sourceY,
-          sourceSize,
-          sourceSize,
-          0,
-          0,
-          canvas.width,
-          canvas.height,
-        );
-      } catch {
-        context.clearRect(0, 0, canvas.width, canvas.height);
-      }
+      setCoverDimensions({
+        width: previewVideo.videoWidth,
+        height: previewVideo.videoHeight,
+      });
     }
 
     function seekPreviewFrame() {
+      syncCoverDimensions();
+
       try {
         previewVideo.currentTime = thumbnail;
       } catch {
@@ -1565,7 +1534,8 @@ function CoverImagePreview({
       }
     }
 
-    previewVideo.addEventListener("seeked", drawCoverFrame);
+    previewVideo.addEventListener("loadeddata", syncCoverDimensions);
+    previewVideo.addEventListener("canplay", syncCoverDimensions);
 
     if (previewVideo.readyState >= 1) {
       seekPreviewFrame();
@@ -1576,10 +1546,11 @@ function CoverImagePreview({
     }
 
     return () => {
-      previewVideo.removeEventListener("seeked", drawCoverFrame);
+      previewVideo.removeEventListener("loadeddata", syncCoverDimensions);
+      previewVideo.removeEventListener("canplay", syncCoverDimensions);
       previewVideo.removeEventListener("loadedmetadata", seekPreviewFrame);
     };
-  }, [cropX, cropY, thumbnail]);
+  }, [thumbnail]);
 
   useEffect(() => {
     const video = audioVideoRef.current;
@@ -1636,20 +1607,15 @@ function CoverImagePreview({
   return (
     <div className="relative z-20 aspect-square w-full overflow-hidden bg-black">
       <div className="relative h-full w-full overflow-hidden bg-black">
-        <canvas
-          ref={canvasRef}
-          aria-label="Selected cover image"
-          className="h-full w-full"
-          height={512}
-          width={512}
-        />
         <video
           ref={coverVideoRef}
-          className="pointer-events-none absolute h-px w-px opacity-0"
+          aria-label="Selected cover image"
+          className="pointer-events-none absolute max-h-none max-w-none object-fill"
+          style={coverFrameStyle}
           src={source}
           muted
           playsInline
-          preload="metadata"
+          preload="auto"
         />
         <video
           ref={audioVideoRef}
@@ -2260,5 +2226,34 @@ function getMediaFrameStyle(dimensions: MediaDimensions | null): CSSProperties {
   return {
     aspectRatio,
     width: "100%",
+  };
+}
+
+function getCoverFrameStyle(input: {
+  dimensions: MediaDimensions | null;
+  cropX: number;
+  cropY: number;
+}): CSSProperties {
+  if (!input.dimensions) {
+    return {
+      inset: 0,
+      height: "100%",
+      width: "100%",
+    };
+  }
+
+  const sourceSize = Math.min(
+    input.dimensions.width,
+    input.dimensions.height,
+    input.dimensions.width * COVER_CROP_SIZE_RATIO,
+  );
+  const widthScale = input.dimensions.width / sourceSize;
+  const heightScale = input.dimensions.height / sourceSize;
+
+  return {
+    left: `${50 - input.cropX * widthScale * 100}%`,
+    top: `${50 - input.cropY * heightScale * 100}%`,
+    width: `${widthScale * 100}%`,
+    height: `${heightScale * 100}%`,
   };
 }

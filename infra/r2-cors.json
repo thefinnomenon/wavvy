@@ -5,11 +5,12 @@
         "origins": [
           "https://wavvy-chris-projects-2bda84b2.vercel.app",
           "https://wavvy-git-main-chris-projects-2bda84b2.vercel.app",
+          "https://wavvy-*.vercel.app",
           "http://localhost:3000",
           "http://localhost:3001"
         ],
         "methods": ["PUT"],
-        "headers": ["Content-Type"]
+        "headers": ["*"]
       },
       "exposeHeaders": ["ETag"],
       "maxAgeSeconds": 3600
