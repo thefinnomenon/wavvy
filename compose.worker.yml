@@ -8,6 +8,5 @@ services:
       DATABASE_URL: ${DOCKER_DATABASE_URL:-postgresql://finn@host.docker.internal:5432/wavvy?schema=public}
       FFMPEG_PATH: /usr/bin/ffmpeg
       FFPROBE_PATH: /usr/bin/ffprobe
-      YTDLP_PATH: /usr/local/bin/yt-dlp
     volumes:
       - ./.local:/app/.local

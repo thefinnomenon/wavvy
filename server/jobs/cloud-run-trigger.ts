@@ -84,7 +84,7 @@ export function buildCloudRunJobRunRequest(
 ) {
   const input =
     typeof target === "string" ? { submissionId: target } : target;
-  const args = ["npm", "run", "worker", "--"];
+  const args = ["node", "dist/worker.cjs"];
   const env: Array<{ name: string; value: string }> = [];
 
   if (input.submissionId) {

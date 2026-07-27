@@ -81,8 +81,9 @@ npm run docker:worker:build
 npm run docker:worker:next
 ```
 
-The Docker image includes Node, `yt-dlp`, and `ffmpeg`. `compose.worker.yml`
-mounts `.local` and defaults `DATABASE_URL` to
+The Docker image includes Node, `yt-dlp`, `ffmpeg`, a bundled worker entrypoint,
+and the Prisma runtime. It does not include the Next.js web dependency tree.
+`compose.worker.yml` mounts `.local` and defaults `DATABASE_URL` to
 `postgresql://finn@host.docker.internal:5432/wavvy?schema=public`. If your local
 Postgres setup needs a different container-visible connection string, set
 `DOCKER_DATABASE_URL` before running the Docker worker.

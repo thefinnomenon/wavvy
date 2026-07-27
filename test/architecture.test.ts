@@ -117,7 +117,7 @@ describe("production architecture helpers", () => {
       overrides: {
         containerOverrides: [
           {
-            args: ["npm", "run", "worker", "--", "--submission-id=sub_123"],
+            args: ["node", "dist/worker.cjs", "--submission-id=sub_123"],
             env: [{ name: "WAVVY_SUBMISSION_ID", value: "sub_123" }],
           },
         ],
