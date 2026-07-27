@@ -1,10 +1,12 @@
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  type GetObjectCommandOutput,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { Readable } from "node:stream";
 
 import { getR2Endpoint, isR2Configured, serverEnv } from "@/lib/env/server";
 
@@ -31,10 +33,21 @@ export type StoredObject = {
   publicUrl: string;
 };
 
+export type PrivateObject = {
+  body: ReadableStream;
+  contentLength?: number;
+  contentRange?: string;
+  acceptRanges?: string;
+  eTag?: string;
+  lastModified?: Date;
+  contentType?: string;
+};
+
 export interface MediaStorage {
   createUploadUrl(input: CreateUploadUrlInput): Promise<UploadTarget>;
   putObject(input: PutObjectInput): Promise<StoredObject>;
   deleteObject(key: string): Promise<void>;
+  getObject(input: { key: string; range?: string | null }): Promise<PrivateObject>;
   getPrivateUrl(key: string): Promise<string>;
   getPublicUrl(key: string): string;
 }
@@ -102,6 +115,30 @@ export class R2MediaStorage implements MediaStorage {
     );
   }
 
+  async getObject(input: {
+    key: string;
+    range?: string | null;
+  }): Promise<PrivateObject> {
+    const client = this.requireClient();
+    const output = await client.send(
+      new GetObjectCommand({
+        Bucket: serverEnv.R2_BUCKET_NAME,
+        Key: input.key,
+        Range: input.range ?? undefined,
+      }),
+    );
+
+    return {
+      body: objectBodyToWebStream(output),
+      contentLength: output.ContentLength,
+      contentRange: output.ContentRange,
+      acceptRanges: output.AcceptRanges,
+      eTag: output.ETag,
+      lastModified: output.LastModified,
+      contentType: output.ContentType,
+    };
+  }
+
   async getPrivateUrl(key: string): Promise<string> {
     const client = this.requireClient();
     return getSignedUrl(
@@ -132,3 +169,21 @@ export class R2MediaStorage implements MediaStorage {
 }
 
 export const mediaStorage = new R2MediaStorage();
+
+function objectBodyToWebStream(output: GetObjectCommandOutput): ReadableStream {
+  const body = output.Body;
+
+  if (!body) {
+    throw new Error("R2 object response did not include a body.");
+  }
+
+  const webBody = body as {
+    transformToWebStream?: () => ReadableStream;
+  };
+
+  if (typeof webBody.transformToWebStream === "function") {
+    return webBody.transformToWebStream();
+  }
+
+  return Readable.toWeb(body as Readable) as unknown as ReadableStream;
+}

@@ -45,53 +45,61 @@ export async function GET(request: Request, context: RouteContext) {
     return NextResponse.json({ message: "Preview not found." }, { status: 404 });
   }
 
-  const headers: HeadersInit = {};
   const range = request.headers.get("range");
 
-  if (range) {
-    headers.range = range;
-  }
+  try {
+    const object = await mediaStorage.getObject({
+      key: preview.objectKey,
+      range,
+    });
 
-  const response = await fetch(await mediaStorage.getPrivateUrl(preview.objectKey), {
-    headers,
-  });
-
-  if (!response.ok && response.status !== 206) {
+    return new Response(object.body, {
+      status: object.contentRange ? 206 : 200,
+      headers: mediaHeaders(object, preview.contentType, filename),
+    });
+  } catch (error) {
     return NextResponse.json(
-      { message: `Preview media could not be loaded: HTTP ${response.status}.` },
+      {
+        message: `Preview media could not be loaded: ${
+          error instanceof Error ? error.message : "R2 read failed"
+        }.`,
+      },
       { status: 502 },
     );
   }
-
-  return new Response(response.body, {
-    status: response.status,
-    headers: mediaHeaders(response, preview.contentType, filename),
-  });
 }
 
 function mediaHeaders(
-  response: Response,
+  object: Awaited<ReturnType<typeof mediaStorage.getObject>>,
   contentType: string | null,
   filename: string,
 ) {
   const headers = new Headers();
-  const passThrough = [
-    "content-length",
-    "content-range",
-    "accept-ranges",
-    "etag",
-    "last-modified",
-  ];
 
-  for (const name of passThrough) {
-    const value = response.headers.get(name);
-
-    if (value) {
-      headers.set(name, value);
-    }
+  if (object.contentLength !== undefined) {
+    headers.set("content-length", String(object.contentLength));
   }
 
-  headers.set("content-type", contentType ?? contentTypeFor(filename));
+  if (object.contentRange) {
+    headers.set("content-range", object.contentRange);
+  }
+
+  if (object.acceptRanges) {
+    headers.set("accept-ranges", object.acceptRanges);
+  }
+
+  if (object.eTag) {
+    headers.set("etag", object.eTag);
+  }
+
+  if (object.lastModified) {
+    headers.set("last-modified", object.lastModified.toUTCString());
+  }
+
+  headers.set(
+    "content-type",
+    contentType ?? object.contentType ?? contentTypeFor(filename),
+  );
   headers.set("cache-control", "private, max-age=300");
 
   return headers;
