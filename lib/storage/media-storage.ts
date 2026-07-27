@@ -47,7 +47,10 @@ export interface MediaStorage {
   createUploadUrl(input: CreateUploadUrlInput): Promise<UploadTarget>;
   putObject(input: PutObjectInput): Promise<StoredObject>;
   deleteObject(key: string): Promise<void>;
-  getObject(input: { key: string; range?: string | null }): Promise<PrivateObject>;
+  getObject(input: {
+    key: string;
+    range?: string | null;
+  }): Promise<PrivateObject>;
   getPrivateUrl(key: string): Promise<string>;
   getPublicUrl(key: string): string;
 }
@@ -76,7 +79,6 @@ export class R2MediaStorage implements MediaStorage {
       Bucket: serverEnv.R2_BUCKET_NAME,
       Key: input.key,
       ContentType: input.contentType,
-      ContentLength: input.contentLength,
     });
 
     return {

@@ -2123,13 +2123,9 @@ async function uploadFileToStorage(input: {
       headers: input.upload.headers,
       body: input.file,
     });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "";
-
+  } catch {
     throw new Error(
-      message === "Load failed"
-        ? "Upload failed before R2 accepted the file. Check the R2 CORS policy for this app origin."
-        : "Upload failed before R2 accepted the file.",
+      "Upload failed before R2 accepted the file. Refresh and try again.",
     );
   }
 }
