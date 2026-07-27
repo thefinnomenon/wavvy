@@ -1352,7 +1352,7 @@ function MediaScrubber({
             className={
               isCompactCoverPreview
                 ? "pointer-events-none absolute h-px w-px opacity-0"
-                : "pointer-events-none h-full w-full object-contain"
+                : "pointer-events-none block h-full w-full object-fill"
             }
             src={source}
             playsInline
