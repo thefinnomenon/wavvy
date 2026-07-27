@@ -312,7 +312,7 @@ export function InternalUploadForm() {
       },
       body: JSON.stringify({
         sourceUrl: readFormString(formData, "sourceUrl"),
-        sourcePreviewId: readFormString(formData, "sourcePreviewId"),
+        sourceObjectKey: readFormString(formData, "sourceObjectKey"),
         title: readFormString(formData, "title"),
         tags: parseTagInput(readFormString(formData, "tags")),
         startSeconds: readOptionalNumber(formData, "startSeconds"),
@@ -462,7 +462,7 @@ export function InternalUploadForm() {
                   setTags([]);
                   setMediaActions(null);
                 }}
-                placeholder="YouTube, TikTok, Facebook, X, Instagram, or direct media URL"
+                placeholder="YouTube, TikTok, Facebook, Instagram, or direct media URL"
                 className="pl-11"
               />
             </div>
@@ -506,8 +506,8 @@ export function InternalUploadForm() {
             <input type="hidden" name="title" value={submissionTitle} />
             <input
               type="hidden"
-              name="sourcePreviewId"
-              value={linkedPreview?.previewId ?? ""}
+              name="sourceObjectKey"
+              value={linkedPreview?.objectKey ?? ""}
             />
 
             {activeStep === "tags" ? (
@@ -726,7 +726,7 @@ function LinkedPreviewLoader({
           }),
         });
         const result = (await readJsonResponse(response)) as
-          LinkedPreview | SourcePreviewPending | ErrorResponse;
+          LinkedPreview | ErrorResponse;
 
         if (!response.ok) {
           if (isCancelled) {
@@ -747,30 +747,12 @@ function LinkedPreviewLoader({
           return;
         }
 
-        if (!("mediaUrl" in result)) {
-          if (!("previewId" in result)) {
-            throw new Error("Preview could not be started.");
-          }
-
-          const readyPreview = await pollSourcePreview(
-            result.previewId,
-            () => isCancelled,
-          );
-
-          if (isCancelled) {
-            return;
-          }
-
-          setLinkedPreview(readyPreview);
-          setPreviewState({
-            status: "idle",
-            message: "",
-          });
+        if (isCancelled) {
           return;
         }
 
-        if (isCancelled) {
-          return;
+        if (!("mediaUrl" in result)) {
+          throw new Error("Preview could not be loaded.");
         }
 
         setLinkedPreview(result);
@@ -816,45 +798,6 @@ function LinkedPreviewLoader({
       ) : null}
     </div>
   );
-}
-
-async function pollSourcePreview(
-  previewId: string,
-  isCancelled: () => boolean,
-) {
-  const timeoutAt = Date.now() + 10 * 60 * 1000;
-
-  while (!isCancelled()) {
-    const response = await fetch(`/api/admin/source-previews/${previewId}`);
-    const result = (await readJsonResponse(response)) as
-      LinkedPreview | SourcePreviewPending | ErrorResponse;
-
-    if (!response.ok) {
-      throw new Error(
-        "message" in result ? result.message : "Preview could not be loaded.",
-      );
-    }
-
-    if ("mediaUrl" in result) {
-      return result;
-    }
-
-    if ("status" in result && result.status === "FAILED") {
-      throw new Error(
-        "message" in result ? result.message : "Preview processing failed.",
-      );
-    }
-
-    if (Date.now() > timeoutAt) {
-      throw new Error(
-        "Preview processing is still running. Try again shortly.",
-      );
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-  }
-
-  throw new Error("Preview request was cancelled.");
 }
 
 function MediaScrubber({
@@ -2013,7 +1956,7 @@ function toTitleCase(value: string) {
 }
 
 type LinkedPreview = {
-  previewId: string;
+  objectKey: string;
   provider: string;
   filename: string;
   title?: string;
@@ -2022,13 +1965,6 @@ type LinkedPreview = {
   contentType: string;
   sourceUrl?: string;
   mediaUrl: string;
-};
-
-type SourcePreviewPending = {
-  previewId: string;
-  provider: string;
-  status: "QUEUED" | "PROCESSING" | "FAILED" | "EXPIRED";
-  message?: string;
 };
 
 type UploadIntentResponse = {

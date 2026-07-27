@@ -5,6 +5,8 @@ node_modules
 .env*.local
 coverage
 dist
+tmp
+test/fixtures/rapidapi-downloader-bench.local.json
 *.tsbuildinfo
 .local
 .wrangler

@@ -28,19 +28,19 @@ export default async function AdminReviewPage() {
 
   return (
     <AdminShell>
-      <section className="rounded-[8px] border border-border bg-card p-5 text-card-foreground">
+      <section className="border-border bg-card text-card-foreground rounded-[8px] border p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-3xl font-black text-card-foreground">
+            <h1 className="text-card-foreground text-3xl font-black">
               Review queue
             </h1>
-            <p className="mt-2 text-muted-foreground">
+            <p className="text-muted-foreground mt-2">
               Processed Wavvs waiting for publish approval.
             </p>
           </div>
           <Link
             href="/admin/jobs"
-            className="rounded-full border border-border px-4 py-2 text-sm font-black text-card-foreground hover:bg-muted"
+            className="border-border text-card-foreground hover:bg-muted rounded-full border px-4 py-2 text-sm font-black"
           >
             Jobs
           </Link>
@@ -51,9 +51,9 @@ export default async function AdminReviewPage() {
             waves.map((wave) => (
               <article
                 key={wave.id}
-                className="grid gap-4 rounded-[8px] bg-muted p-4 md:grid-cols-[160px_minmax(0,1fr)]"
+                className="bg-muted grid gap-4 rounded-[8px] p-4 md:grid-cols-[160px_minmax(0,1fr)]"
               >
-                <div className="relative aspect-square overflow-hidden rounded-[8px] bg-card">
+                <div className="bg-card relative aspect-square overflow-hidden rounded-[8px]">
                   <WavvArt
                     title={wave.title}
                     imageUrl={
@@ -72,15 +72,15 @@ export default async function AdminReviewPage() {
                 <div className="grid gap-3">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <h2 className="text-xl font-black text-card-foreground">
+                      <h2 className="text-card-foreground text-xl font-black">
                         {wave.title}
                       </h2>
-                      <p className="mt-1 text-sm font-semibold text-muted-foreground">
+                      <p className="text-muted-foreground mt-1 text-sm font-semibold">
                         {wave.category.name} · {wave.durationSeconds.toFixed(1)}
                         s
                       </p>
                     </div>
-                    <span className="rounded-full bg-card px-3 py-1 text-xs font-black text-muted-foreground">
+                    <span className="bg-card text-muted-foreground rounded-full px-3 py-1 text-xs font-black">
                       {wave.status}
                     </span>
                   </div>
@@ -88,27 +88,27 @@ export default async function AdminReviewPage() {
                   <div className="flex flex-wrap gap-2 text-sm font-bold">
                     <a
                       href={`/media/${wave.audioKey}`}
-                      className="rounded-full bg-card px-3 py-1 text-card-foreground hover:text-[#ec4b36]"
+                      className="bg-card text-card-foreground rounded-full px-3 py-1 hover:text-[#ec4b36]"
                     >
                       Audio
                     </a>
                     {wave.videoKey ? (
                       <a
                         href={`/media/${wave.videoKey}`}
-                        className="rounded-full bg-card px-3 py-1 text-card-foreground hover:text-[#ec4b36]"
+                        className="bg-card text-card-foreground rounded-full px-3 py-1 hover:text-[#ec4b36]"
                       >
                         Video
                       </a>
                     ) : null}
                     <Link
                       href={`/admin/submissions`}
-                      className="rounded-full bg-card px-3 py-1 text-card-foreground hover:text-[#ec4b36]"
+                      className="bg-card text-card-foreground rounded-full px-3 py-1 hover:text-[#ec4b36]"
                     >
                       Submission
                     </Link>
                   </div>
 
-                  <p className="text-xs font-semibold break-all text-muted-foreground">
+                  <p className="text-muted-foreground text-xs font-semibold break-all">
                     {wave.originalSubmission?.sourceUrl ??
                       wave.originalSubmission?.originalObjectKey ??
                       wave.originalSubmission?.id}
@@ -130,7 +130,7 @@ export default async function AdminReviewPage() {
               </article>
             ))
           ) : (
-            <p className="rounded-[8px] bg-muted p-4 text-muted-foreground">
+            <p className="bg-muted text-muted-foreground rounded-[8px] p-4">
               No Wavvs are ready for review yet.
             </p>
           )}

@@ -15,10 +15,7 @@ import { isR2Configured } from "@/lib/env/server";
 import { localDataDir } from "@/lib/local-data-dir";
 import { normalizeSearch } from "@/lib/normalize-search";
 import { mediaStorage } from "@/lib/storage/media-storage";
-import {
-  processingSourceKey,
-  tempPreviewSourceKey,
-} from "@/lib/storage/r2-keys";
+import { processingSourceKey } from "@/lib/storage/r2-keys";
 import { slugify } from "@/lib/validation/slug";
 import { downloadSourceMedia } from "@/server/importers/media-downloader";
 import {
@@ -28,7 +25,6 @@ import {
 
 type WorkerOptions = {
   submissionId?: string;
-  sourcePreviewId?: string;
   next: boolean;
   loop: boolean;
 };
@@ -55,19 +51,9 @@ type ProcessingStepType = (typeof implementedProcessingSteps)[number];
 export async function runWorkerCli(args: string[]) {
   const options = parseArgs(args);
 
-  if (
-    !options.submissionId &&
-    !options.sourcePreviewId &&
-    !options.next &&
-    !options.loop
-  ) {
+  if (!options.submissionId && !options.next && !options.loop) {
     printUsage();
     process.exitCode = 1;
-    return;
-  }
-
-  if (options.sourcePreviewId) {
-    await processSourcePreview(options.sourcePreviewId);
     return;
   }
 
@@ -100,86 +86,6 @@ export async function runWorkerCli(args: string[]) {
 
     await sleep(2000);
   } while (options.loop);
-}
-
-export async function processSourcePreview(sourcePreviewId: string) {
-  if (!isR2Configured()) {
-    throw new Error("R2 is required to store source previews.");
-  }
-
-  const prisma = requirePrisma();
-  const preview = await prisma.sourcePreview.findUnique({
-    where: { id: sourcePreviewId },
-  });
-
-  if (!preview) {
-    throw new Error(`Source preview ${sourcePreviewId} was not found.`);
-  }
-
-  if (preview.status === "READY" && preview.objectKey) {
-    console.log(`Source preview ${preview.id} is already ready.`);
-    return;
-  }
-
-  console.log(`Processing source preview ${preview.id}`);
-  await prisma.sourcePreview.update({
-    where: { id: preview.id },
-    data: {
-      status: "PROCESSING",
-      errorCode: null,
-      errorMessage: null,
-    },
-  });
-
-  try {
-    const downloaded = await downloadSourceMedia({
-      submissionId: `preview-${preview.id}`,
-      url: preview.canonicalUrl,
-    });
-    const inspection = jsonObject(await ffprobe(downloaded.absolutePath));
-    const durationSeconds = mediaDurationSeconds(inspection);
-    const objectKey = tempPreviewSourceKey(preview.id, downloaded.filename);
-
-    await mediaStorage.putObject({
-      key: objectKey,
-      body: await readFile(downloaded.absolutePath),
-      contentType:
-        downloaded.contentType ?? contentTypeForFilename(downloaded.filename),
-    });
-
-    await prisma.sourcePreview.update({
-      where: { id: preview.id },
-      data: {
-        status: "READY",
-        objectKey,
-        filename: downloaded.filename,
-        title: downloaded.title ?? null,
-        contentType:
-          downloaded.contentType ?? contentTypeForFilename(downloaded.filename),
-        sizeBytes: downloaded.sizeBytes,
-        durationSeconds,
-        metadata: {
-          ...jsonObject(preview.metadata),
-          downloader: downloaded.downloader,
-          inspection,
-          storedAt: new Date().toISOString(),
-        },
-      },
-    });
-  } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Source preview failed.";
-
-    await prisma.sourcePreview.update({
-      where: { id: preview.id },
-      data: {
-        status: "FAILED",
-        errorCode: "SOURCE_PREVIEW_FAILED",
-        errorMessage: message,
-      },
-    });
-    throw error;
-  }
 }
 
 export async function processSubmission(submissionId: string) {
@@ -379,24 +285,6 @@ async function createWorkerContext(
 }
 
 async function acquireSource(context: WorkerContext) {
-  if (!context.sourceObjectKey && context.submission.sourcePreviewId) {
-    const preview = await requirePrisma().sourcePreview.findUnique({
-      where: { id: context.submission.sourcePreviewId },
-    });
-
-    if (!preview?.objectKey || preview.status !== "READY") {
-      throw new Error("Source preview is not ready.");
-    }
-
-    context.sourceObjectKey = preview.objectKey;
-    await requirePrisma().submission.update({
-      where: { id: context.submission.id },
-      data: {
-        originalObjectKey: preview.objectKey,
-      },
-    });
-  }
-
   if (!context.sourceObjectKey && context.submission.sourceUrl) {
     const downloaded = await downloadSourceMedia({
       submissionId: context.submission.id,
@@ -419,7 +307,9 @@ async function acquireSource(context: WorkerContext) {
   }
 
   if (context.sourceObjectKey.startsWith("local/")) {
-    context.sourcePath = localDataDir(context.sourceObjectKey.slice("local/".length));
+    context.sourcePath = localDataDir(
+      context.sourceObjectKey.slice("local/".length),
+    );
     await access(context.sourcePath);
     return;
   }
@@ -1044,11 +934,6 @@ function parseArgs(args: string[]): WorkerOptions {
       options.submissionId = arg.slice("--submission-id=".length);
       continue;
     }
-
-    if (arg.startsWith("--source-preview-id=")) {
-      options.sourcePreviewId = arg.slice("--source-preview-id=".length);
-      continue;
-    }
   }
 
   return options;
@@ -1058,43 +943,9 @@ function printUsage() {
   console.log(`
 Usage:
   npm run worker -- --submission-id=<id>
-  npm run worker -- --source-preview-id=<id>
   npm run worker -- --next
   npm run worker -- --loop
 `);
-}
-
-function mediaDurationSeconds(inspection: Prisma.JsonObject) {
-  const format = jsonObject(inspection.format as Prisma.JsonValue);
-  const duration = Number(format.duration);
-
-  return Number.isFinite(duration) && duration > 0 ? duration : null;
-}
-
-function contentTypeForFilename(filename: string) {
-  const lower = filename.toLowerCase();
-
-  if (lower.endsWith(".mp3")) {
-    return "audio/mpeg";
-  }
-
-  if (lower.endsWith(".m4a") || lower.endsWith(".aac")) {
-    return "audio/mp4";
-  }
-
-  if (lower.endsWith(".webm")) {
-    return "video/webm";
-  }
-
-  if (lower.endsWith(".mov")) {
-    return "video/quicktime";
-  }
-
-  if (lower.endsWith(".mp4")) {
-    return "video/mp4";
-  }
-
-  return "application/octet-stream";
 }
 
 function jsonObject(value: unknown): Prisma.JsonObject {

@@ -39,11 +39,11 @@ describe("production architecture helpers", () => {
   it("knows which media providers can be downloaded", () => {
     expect(canDownloadProvider("direct-audio")).toBe(true);
     expect(canDownloadProvider("direct-video")).toBe(true);
-    expect(canDownloadProvider("youtube")).toBe(true);
-    expect(canDownloadProvider("tiktok")).toBe(true);
-    expect(canDownloadProvider("facebook")).toBe(true);
-    expect(canDownloadProvider("twitter")).toBe(true);
-    expect(canDownloadProvider("instagram")).toBe(true);
+    expect(canDownloadProvider("youtube")).toBe(false);
+    expect(canDownloadProvider("tiktok")).toBe(false);
+    expect(canDownloadProvider("facebook")).toBe(false);
+    expect(canDownloadProvider("twitter")).toBe(false);
+    expect(canDownloadProvider("instagram")).toBe(false);
     expect(canDownloadProvider("generic-webpage")).toBe(false);
     expect(canDownloadProvider("unsupported")).toBe(false);
   });

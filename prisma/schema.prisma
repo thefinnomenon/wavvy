@@ -67,14 +67,6 @@ enum ProcessingJobStatus {
   CANCELED
 }
 
-enum SourcePreviewStatus {
-  QUEUED
-  PROCESSING
-  READY
-  FAILED
-  EXPIRED
-}
-
 enum AliasSource {
   USER
   AI
@@ -141,7 +133,6 @@ model User {
   accounts           Account[]
   wavvs              Wavv[]               @relation("UploadedWavvs")
   submissions        Submission[]
-  sourcePreviews     SourcePreview[]
   importBatches      ImportBatch[]        @relation("ImportBatchCreator")
   resolvedDuplicates DuplicateCandidate[] @relation("DuplicateResolver")
   analyticsEvents    AnalyticsEvent[]
@@ -312,7 +303,6 @@ model WavvSituation {
 model Submission {
   id                   String           @id @default(cuid())
   userId               String
-  sourcePreviewId      String?
   type                 SubmissionType
   sourceUrl            String?
   originalObjectKey    String?
@@ -331,42 +321,12 @@ model Submission {
   createdAt            DateTime         @default(now())
   updatedAt            DateTime         @updatedAt
 
-  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  sourcePreview SourcePreview?  @relation(fields: [sourcePreviewId], references: [id], onDelete: SetNull)
-  wavv          Wavv?           @relation("SubmissionWavv")
-  jobs          ProcessingJob[]
+  user User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wavv Wavv?           @relation("SubmissionWavv")
+  jobs ProcessingJob[]
 
   @@index([userId, status])
-  @@index([sourcePreviewId])
   @@index([sourceUrl])
-}
-
-model SourcePreview {
-  id              String              @id @default(cuid())
-  userId          String
-  originalUrl     String
-  canonicalUrl    String
-  provider        String
-  status          SourcePreviewStatus @default(QUEUED)
-  objectKey       String?
-  filename        String?
-  title           String?
-  contentType     String?
-  sizeBytes       Int?
-  durationSeconds Float?
-  metadata        Json?
-  errorCode       String?
-  errorMessage    String?
-  expiresAt       DateTime
-  createdAt       DateTime            @default(now())
-  updatedAt       DateTime            @updatedAt
-
-  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  submissions Submission[]
-
-  @@index([userId, status])
-  @@index([canonicalUrl])
-  @@index([expiresAt])
 }
 
 model ProcessingJob {

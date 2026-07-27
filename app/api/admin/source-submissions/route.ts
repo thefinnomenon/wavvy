@@ -19,7 +19,7 @@ import { getAdminActorForRequest } from "@/server/services/admin-access";
 
 const createSourceSubmissionSchema = z.object({
   sourceUrl: z.string().trim().min(1),
-  sourcePreviewId: z.string().trim().optional(),
+  sourceObjectKey: z.string().trim().optional(),
   title: z.string().trim().min(1),
   tags: z.array(z.string()).default([]),
   startSeconds: z.number().nonnegative().optional(),
@@ -104,42 +104,34 @@ export async function POST(request: Request) {
     return NextResponse.json({ message: cropError }, { status: 400 });
   }
 
-  const prisma = requirePrisma();
-  const sourcePreview = parsed.data.sourcePreviewId
-    ? await prisma.sourcePreview.findUnique({
-        where: { id: parsed.data.sourcePreviewId },
-      })
-    : null;
+  const sourceObjectKey = parsed.data.sourceObjectKey || undefined;
 
-  if (parsed.data.sourcePreviewId) {
-    if (
-      !sourcePreview ||
-      sourcePreview.userId !== user.id ||
-      sourcePreview.status !== "READY" ||
-      !sourcePreview.objectKey
-    ) {
-      return NextResponse.json(
-        { message: "Source preview is not ready." },
-        { status: 400 },
-      );
-    }
-
-    if (sourcePreview.canonicalUrl !== sourceUrl.href) {
-      return NextResponse.json(
-        { message: "Source preview does not match this source URL." },
-        { status: 400 },
-      );
-    }
+  if (
+    !sourceObjectKey &&
+    provider !== "direct-audio" &&
+    provider !== "direct-video"
+  ) {
+    return NextResponse.json(
+      { message: "Load the source preview before submitting this link." },
+      { status: 400 },
+    );
   }
 
+  if (sourceObjectKey && !isAllowedPreviewObjectKey(sourceObjectKey)) {
+    return NextResponse.json(
+      { message: "Source media object is not a valid temporary upload." },
+      { status: 400 },
+    );
+  }
+
+  const prisma = requirePrisma();
   const crop = thumbnailCrop(parsed.data);
   const submission = await prisma.submission.create({
     data: {
       userId: user.id,
-      sourcePreviewId: sourcePreview?.id,
       type: "MEDIA_URL",
       sourceUrl: sourceUrl.href,
-      originalObjectKey: sourcePreview?.objectKey,
+      originalObjectKey: sourceObjectKey,
       detectedProvider: provider,
       status: "PROCESSING",
       submittedTitle: parsed.data.title,
@@ -151,10 +143,10 @@ export async function POST(request: Request) {
       inspectionResult: {
         provider,
         sourceUrl: sourceUrl.href,
-        sourcePreviewId: sourcePreview?.id,
-        acquisition: sourcePreview?.objectKey
+        sourceObjectKey,
+        acquisition: sourceObjectKey
           ? "Worker reuses the temporary preview source object."
-          : "Worker downloads provider media with configured yt-dlp settings.",
+          : "Worker downloads a direct media URL during processing.",
         thumbnailSeconds: parsed.data.thumbnailSeconds,
         thumbnailCrop: crop,
       },
@@ -164,9 +156,9 @@ export async function POST(request: Request) {
     prisma,
     submission,
     source: {
-      kind: sourcePreview?.objectKey ? "download" : "url",
+      kind: sourceObjectKey ? "download" : "url",
       provider,
-      objectKey: sourcePreview?.objectKey,
+      objectKey: sourceObjectKey,
       url: sourceUrl.href,
     },
     trim: {
@@ -222,8 +214,15 @@ function canSubmitProvider(provider: MediaProvider) {
     provider === "youtube" ||
     provider === "tiktok" ||
     provider === "facebook" ||
-    provider === "twitter" ||
     provider === "instagram"
+  );
+}
+
+function isAllowedPreviewObjectKey(objectKey: string) {
+  return (
+    !objectKey.includes("..") &&
+    (objectKey.startsWith("tmp/previews/") ||
+      objectKey.startsWith("local/imports/preview-"))
   );
 }
 
