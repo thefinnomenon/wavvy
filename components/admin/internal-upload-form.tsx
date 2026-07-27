@@ -44,6 +44,11 @@ const TRIM_STEP_SECONDS = 0.05;
 const COVER_CROP_SIZE_RATIO = 0.42;
 
 type UploadStep = "source" | "trim" | "cover" | "tags";
+type PreviewState = {
+  status: "idle" | "loading" | "error";
+  message: string;
+  code?: string;
+};
 
 export function InternalUploadForm() {
   const formRef = useRef<HTMLFormElement>(null);
@@ -58,10 +63,7 @@ export function InternalUploadForm() {
   const [linkedPreview, setLinkedPreview] = useState<LinkedPreview | null>(
     null,
   );
-  const [previewState, setPreviewState] = useState<{
-    status: "idle" | "loading" | "error";
-    message: string;
-  }>({
+  const [previewState, setPreviewState] = useState<PreviewState>({
     status: "idle",
     message: "",
   });
@@ -88,10 +90,16 @@ export function InternalUploadForm() {
     Boolean(filePreview) || isValidMediaSource(displaySourceUrl);
   const linkedPreviewFailed =
     previewState.status === "error" &&
+    previewState.code !== "PREVIEW_UNAVAILABLE" &&
     !filePreview &&
     !linkedPreview &&
     Boolean(sourceUrl.trim());
   const showMediaStep = hasValidSource && !linkedPreviewFailed;
+  const canTrimSource =
+    Boolean(filePreview) ||
+    Boolean(linkedPreview) ||
+    sourceProvider === "direct-video" ||
+    sourceProvider === "direct-audio";
   const sourceIsVideo =
     filePreview?.type.startsWith("video/") ||
     linkedPreview?.contentType.startsWith("video/") ||
@@ -99,7 +107,9 @@ export function InternalUploadForm() {
     (Boolean(linkedPreview) && linkedPreview?.contentType !== "audio/mpeg");
   const activeStep: UploadStep = !showMediaStep
     ? "source"
-    : !isTrimConfirmed
+    : !canTrimSource
+      ? "tags"
+      : !isTrimConfirmed
       ? "trim"
       : sourceIsVideo && !isCoverConfirmed
         ? "cover"
@@ -568,11 +578,9 @@ function MediaPreview({
   filePreview: { url: string; type: string; name: string } | null;
   sourceUrl: string;
   linkedPreview: LinkedPreview | null;
-  previewState: { status: "idle" | "loading" | "error"; message: string };
+  previewState: PreviewState;
   setLinkedPreview: Dispatch<SetStateAction<LinkedPreview | null>>;
-  setPreviewState: Dispatch<
-    SetStateAction<{ status: "idle" | "loading" | "error"; message: string }>
-  >;
+  setPreviewState: Dispatch<SetStateAction<PreviewState>>;
   startSeconds: string;
   setStartSeconds: Dispatch<SetStateAction<string>>;
   endSeconds: string;
@@ -614,10 +622,19 @@ function MediaPreview({
     provider !== "direct-audio";
 
   if (!source) {
+    const previewUnavailable =
+      previewState.code === "PREVIEW_UNAVAILABLE" && previewState.message;
+
     return (
       <div className="grid min-h-48 content-center gap-3 rounded-[8px] border border-dashed border-[#d8cec0] bg-[#f7f3ec] p-5 text-center">
-        <p className="text-sm font-bold text-[#635c54]">Preview</p>
-        {needsLinkedPreview ? (
+        <p className="text-sm font-bold text-[#635c54]">
+          {previewUnavailable ? "Ready to submit" : "Preview"}
+        </p>
+        {previewUnavailable ? (
+          <p className="mx-auto max-w-xl text-sm font-semibold text-[#635c54]">
+            {previewState.message}
+          </p>
+        ) : needsLinkedPreview ? (
           <LinkedPreviewLoader
             sourceUrl={sourceUrl}
             previewState={previewState}
@@ -669,11 +686,9 @@ function LinkedPreviewLoader({
   setPreviewState,
 }: {
   sourceUrl: string;
-  previewState: { status: "idle" | "loading" | "error"; message: string };
+  previewState: PreviewState;
   setLinkedPreview: Dispatch<SetStateAction<LinkedPreview | null>>;
-  setPreviewState: Dispatch<
-    SetStateAction<{ status: "idle" | "loading" | "error"; message: string }>
-  >;
+  setPreviewState: Dispatch<SetStateAction<PreviewState>>;
 }) {
   useEffect(() => {
     let isCancelled = false;
@@ -698,11 +713,19 @@ function LinkedPreviewLoader({
           LinkedPreview | ErrorResponse;
 
         if (!response.ok || !("mediaUrl" in result)) {
-          throw new Error(
-            "message" in result
-              ? result.message
-              : "Preview could not be loaded.",
-          );
+          if (isCancelled) {
+            return;
+          }
+
+          setPreviewState({
+            status: "error",
+            code: "code" in result ? result.code : undefined,
+            message:
+              "message" in result
+                ? result.message
+                : "Preview could not be loaded.",
+          });
+          return;
         }
 
         if (isCancelled) {

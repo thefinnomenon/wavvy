@@ -4,6 +4,7 @@ import { Readable } from "node:stream";
 import path from "node:path";
 import { NextResponse } from "next/server";
 
+import { localDataDir } from "@/lib/local-data-dir";
 import { getAdminActorForRequest } from "@/server/services/admin-access";
 
 type RouteContext = {
@@ -35,13 +36,7 @@ export async function GET(request: Request, context: RouteContext) {
     );
   }
 
-  const absolutePath = path.join(
-    process.cwd(),
-    ".local",
-    "imports",
-    `preview-${previewId}`,
-    filename,
-  );
+  const absolutePath = localDataDir("imports", `preview-${previewId}`, filename);
   const stats = await stat(absolutePath);
   const range = request.headers.get("range");
   const contentType = contentTypeFor(filename);

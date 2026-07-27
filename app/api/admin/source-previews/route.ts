@@ -34,6 +34,21 @@ export async function POST(request: Request) {
 
   const provider = detectMediaProvider(parsed.data.url);
 
+  if (
+    process.env.VERCEL &&
+    provider !== "direct-audio" &&
+    provider !== "direct-video"
+  ) {
+    return NextResponse.json(
+      {
+        code: "PREVIEW_UNAVAILABLE",
+        message:
+          "Linked previews are processed in Cloud Run in production. Submit the source and it will publish after processing.",
+      },
+      { status: 501 },
+    );
+  }
+
   if (!canDownloadProvider(provider)) {
     return NextResponse.json(
       { message: `No preview downloader is available for ${provider} URLs.` },

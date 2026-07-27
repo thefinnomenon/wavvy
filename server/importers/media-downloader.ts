@@ -2,6 +2,7 @@ import { access, mkdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { spawn } from "node:child_process";
 
+import { localDataDir } from "@/lib/local-data-dir";
 import type { MediaProvider } from "@/lib/media/source-adapters";
 import { detectMediaProvider } from "@/lib/media/source-adapters";
 import { storeLocalDownloadedMedia } from "@/server/uploads/local-upload-storage";
@@ -104,12 +105,7 @@ async function downloadWithYtDlp(input: {
   provider: MediaProvider;
 }): Promise<DownloadedSourceMedia> {
   const binary = await findYtDlpBinary();
-  const outputDir = path.join(
-    process.cwd(),
-    ".local",
-    "imports",
-    input.submissionId,
-  );
+  const outputDir = localDataDir("imports", input.submissionId);
 
   await mkdir(outputDir, { recursive: true });
 
