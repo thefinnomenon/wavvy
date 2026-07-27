@@ -39,12 +39,16 @@ import {
 } from "@/components/ui/tags-input";
 import { detectMediaProvider } from "@/lib/media/source-adapters";
 import { MAX_TRIM_SECONDS, MIN_TRIM_SECONDS } from "@/lib/media/trim";
+import {
+  canTrimUploadSource,
+  getUploadStep,
+  isLinkedVideoProvider,
+} from "@/lib/media/upload-workflow";
 import { toast } from "sonner";
 
 const TRIM_STEP_SECONDS = 0.05;
 const COVER_CROP_SIZE_RATIO = 0.42;
 
-type UploadStep = "source" | "trim" | "cover" | "tags";
 type MediaDimensions = {
   width: number;
   height: number;
@@ -100,25 +104,26 @@ export function InternalUploadForm() {
     !linkedPreview &&
     Boolean(sourceUrl.trim());
   const showMediaStep = hasValidSource && !linkedPreviewFailed;
-  const canTrimSource =
-    Boolean(filePreview) ||
-    Boolean(linkedPreview) ||
-    sourceProvider === "direct-video" ||
-    sourceProvider === "direct-audio";
+  const previewUnavailable = previewState.code === "PREVIEW_UNAVAILABLE";
+  const canTrimSource = canTrimUploadSource({
+    hasFilePreview: Boolean(filePreview),
+    hasLinkedPreview: Boolean(linkedPreview),
+    sourceProvider,
+    previewUnavailable,
+  });
   const sourceIsVideo =
     filePreview?.type.startsWith("video/") ||
     linkedPreview?.contentType.startsWith("video/") ||
     sourceProvider === "direct-video" ||
+    isLinkedVideoProvider(sourceProvider) ||
     (Boolean(linkedPreview) && linkedPreview?.contentType !== "audio/mpeg");
-  const activeStep: UploadStep = !showMediaStep
-    ? "source"
-    : !canTrimSource
-      ? "tags"
-      : !isTrimConfirmed
-        ? "trim"
-        : sourceIsVideo && !isCoverConfirmed
-          ? "cover"
-          : "tags";
+  const activeStep = getUploadStep({
+    showMediaStep,
+    canTrimSource,
+    isTrimConfirmed,
+    sourceIsVideo,
+    isCoverConfirmed,
+  });
   const stepTitle = {
     source: "Add source",
     trim: "Trim",
