@@ -5,7 +5,7 @@ export default function AdminUploadPage() {
   return (
     <AdminShell>
       <div>
-        <h1 className="text-4xl font-black tracking-normal text-[#2f2c28]">
+        <h1 className="text-4xl font-black tracking-normal text-foreground">
           Internal upload
         </h1>
       </div>

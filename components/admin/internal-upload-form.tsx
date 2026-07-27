@@ -348,11 +348,13 @@ export function InternalUploadForm() {
       onSubmit={handleSubmit}
       className="grid content-start gap-5"
     >
-      <section className="grid content-start gap-4 rounded-[8px] border border-[#e2dbd0] bg-white p-5">
+      <section className="grid content-start gap-4 rounded-[8px] border border-border bg-card p-5 text-card-foreground">
         <div className="flex min-h-11 items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <StepIcon size={18} className="text-[#ec4b36]" />
-            <h2 className="text-xl font-black text-[#2f2c28]">{stepTitle}</h2>
+            <h2 className="text-xl font-black text-card-foreground">
+              {stepTitle}
+            </h2>
           </div>
           {showMediaStep ? (
             <div className="flex flex-wrap justify-end gap-2">
@@ -383,7 +385,7 @@ export function InternalUploadForm() {
           }
         >
           <label className="grid gap-2">
-            <span className="text-sm font-black text-[#635c54]">
+            <span className="text-sm font-black text-muted-foreground">
               Audio or video file
             </span>
             <Input
@@ -425,13 +427,13 @@ export function InternalUploadForm() {
           <div className="grid gap-2">
             <label
               htmlFor="sourceUrl"
-              className="text-sm font-black text-[#635c54]"
+              className="text-sm font-black text-muted-foreground"
             >
               Video link
             </label>
             <div className="relative">
               <Link2
-                className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[#635c54]"
+                className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted-foreground"
                 size={18}
               />
               <Input
@@ -519,7 +521,7 @@ export function InternalUploadForm() {
                   <>
                     <div className="grid gap-1">
                       <TagsInputLabel>Tags</TagsInputLabel>
-                      <p className="text-sm font-semibold text-[#635c54]">
+                      <p className="text-sm font-semibold text-muted-foreground">
                         Tags help people find your Wavv. Separate with commas to
                         add multiple tags.
                       </p>
@@ -632,12 +634,12 @@ function MediaPreview({
       previewState.code === "PREVIEW_UNAVAILABLE" && previewState.message;
 
     return (
-      <div className="grid min-h-48 content-center gap-3 rounded-[8px] border border-dashed border-[#d8cec0] bg-[#f7f3ec] p-5 text-center">
-        <p className="text-sm font-bold text-[#635c54]">
+      <div className="grid min-h-48 content-center gap-3 rounded-[8px] border border-dashed border-border bg-muted p-5 text-center">
+        <p className="text-sm font-bold text-muted-foreground">
           {previewUnavailable ? "Ready to submit" : "Preview"}
         </p>
         {previewUnavailable ? (
-          <p className="mx-auto max-w-xl text-sm font-semibold text-[#635c54]">
+          <p className="mx-auto max-w-xl text-sm font-semibold text-muted-foreground">
             {previewState.message}
           </p>
         ) : needsLinkedPreview ? (
@@ -791,13 +793,13 @@ function LinkedPreviewLoader({
 
   return (
     <div className="grid justify-items-center gap-2">
-      <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#e2dbd0] border-t-[#ec4b36]" />
+      <div className="h-10 w-10 animate-spin rounded-full border-4 border-border border-t-primary" />
       {previewState.message ? (
         <p
           className={
             previewState.status === "error"
               ? "max-w-xl text-sm font-semibold text-[#b12d22]"
-              : "max-w-xl text-sm font-semibold text-[#635c54]"
+              : "max-w-xl text-sm font-semibold text-muted-foreground"
           }
         >
           {previewState.message}
@@ -1309,13 +1311,13 @@ function MediaScrubber({
       className={
         isCompactCoverPreview
           ? "relative w-full overflow-visible"
-          : "relative overflow-hidden rounded-[8px] border border-[#e2dbd0] bg-white"
+          : "relative overflow-hidden rounded-[8px] border border-border bg-card"
       }
     >
       <div
         className={
           isCompactCoverPreview
-            ? "relative mx-auto aspect-square w-full max-w-80 overflow-hidden rounded-[8px] border border-[#e2dbd0] bg-black"
+            ? "relative mx-auto aspect-square w-full max-w-80 overflow-hidden rounded-[8px] border border-border bg-black"
             : "relative overflow-hidden bg-[#1e1c19]"
         }
       >
@@ -1793,7 +1795,7 @@ function TrimRangeSlider({
 
   if (!duration) {
     return (
-      <div className="grid h-16 place-items-center rounded-[8px] border border-dashed border-[#d8cec0] bg-[#f7f3ec] text-sm font-bold text-[#635c54]">
+      <div className="grid h-16 place-items-center rounded-[8px] border border-dashed border-border bg-muted text-sm font-bold text-muted-foreground">
         Loading trim controls...
       </div>
     );

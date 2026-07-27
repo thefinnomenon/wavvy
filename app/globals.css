@@ -1,5 +1,21 @@
 @import "tailwindcss";
 
+@theme inline {
+  --color-background: rgb(var(--background));
+  --color-foreground: rgb(var(--foreground));
+  --color-card: rgb(var(--card));
+  --color-card-foreground: rgb(var(--card-foreground));
+  --color-primary: rgb(var(--primary));
+  --color-primary-foreground: rgb(var(--primary-foreground));
+  --color-secondary: rgb(var(--secondary));
+  --color-secondary-foreground: rgb(var(--secondary-foreground));
+  --color-muted: rgb(var(--muted));
+  --color-muted-foreground: rgb(var(--muted-foreground));
+  --color-border: rgb(var(--border));
+  --color-input: rgb(var(--border));
+  --color-ring: rgb(var(--ring));
+}
+
 :root {
   color-scheme: light;
   --background: 255 255 255;
@@ -21,6 +37,48 @@
     color-scheme: dark;
     --background: 13 13 13;
     --foreground: 250 250 248;
+    --card: 24 23 21;
+    --card-foreground: 250 250 248;
+    --muted: 35 33 30;
+    --muted-foreground: 205 198 188;
+    --border: 68 62 54;
+  }
+
+  [class~="bg-white"],
+  [class~="bg-[#fffaf1]"],
+  [class~="bg-[#e9f8f2]"],
+  [class~="bg-[#fff0ee]"] {
+    background-color: rgb(var(--card));
+  }
+
+  [class~="bg-[#f7f3ec]"] {
+    background-color: rgb(var(--muted));
+  }
+
+  [class~="border-[#e2dbd0]"],
+  [class~="border-[#d8cec0]"] {
+    border-color: rgb(var(--border));
+  }
+
+  [class~="text-[#2f2c28]"],
+  [class~="text-[#1e1c19]"] {
+    color: rgb(var(--card-foreground));
+  }
+
+  [class~="text-[#635c54]"],
+  [class~="text-[#8d8377]"],
+  [class~="text-[#8b8378]"] {
+    color: rgb(var(--muted-foreground));
+  }
+
+  [class~="placeholder:text-[#8b8378]"]::placeholder,
+  [class~="placeholder:text-[#8b8378]"] input::placeholder {
+    color: rgb(var(--muted-foreground));
+  }
+
+  [class~="hover:bg-[#f7f3ec]"]:hover,
+  [class~="hover:bg-[#fff8f2]"]:hover {
+    background-color: rgb(43 39 35);
   }
 }
 
