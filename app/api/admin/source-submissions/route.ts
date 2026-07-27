@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { requirePrisma } from "@/lib/db/prisma";
+import { canonicalSourceUrl } from "@/lib/media/canonical-source-url";
 import {
   detectMediaProvider,
   type MediaProvider,
@@ -18,6 +19,7 @@ import { getAdminActorForRequest } from "@/server/services/admin-access";
 
 const createSourceSubmissionSchema = z.object({
   sourceUrl: z.string().trim().min(1),
+  sourcePreviewId: z.string().trim().optional(),
   title: z.string().trim().min(1),
   tags: z.array(z.string()).default([]),
   startSeconds: z.number().nonnegative().optional(),
@@ -50,6 +52,7 @@ export async function POST(request: Request) {
 
   try {
     sourceUrl = await parseSourceUrl(parsed.data.sourceUrl);
+    sourceUrl = new URL(canonicalSourceUrl(sourceUrl.href));
   } catch {
     return NextResponse.json(
       { message: "Paste a valid http or https URL." },
@@ -102,12 +105,41 @@ export async function POST(request: Request) {
   }
 
   const prisma = requirePrisma();
+  const sourcePreview = parsed.data.sourcePreviewId
+    ? await prisma.sourcePreview.findUnique({
+        where: { id: parsed.data.sourcePreviewId },
+      })
+    : null;
+
+  if (parsed.data.sourcePreviewId) {
+    if (
+      !sourcePreview ||
+      sourcePreview.userId !== user.id ||
+      sourcePreview.status !== "READY" ||
+      !sourcePreview.objectKey
+    ) {
+      return NextResponse.json(
+        { message: "Source preview is not ready." },
+        { status: 400 },
+      );
+    }
+
+    if (sourcePreview.canonicalUrl !== sourceUrl.href) {
+      return NextResponse.json(
+        { message: "Source preview does not match this source URL." },
+        { status: 400 },
+      );
+    }
+  }
+
   const crop = thumbnailCrop(parsed.data);
   const submission = await prisma.submission.create({
     data: {
       userId: user.id,
+      sourcePreviewId: sourcePreview?.id,
       type: "MEDIA_URL",
       sourceUrl: sourceUrl.href,
+      originalObjectKey: sourcePreview?.objectKey,
       detectedProvider: provider,
       status: "PROCESSING",
       submittedTitle: parsed.data.title,
@@ -119,8 +151,11 @@ export async function POST(request: Request) {
       inspectionResult: {
         provider,
         sourceUrl: sourceUrl.href,
+        sourcePreviewId: sourcePreview?.id,
         acquisition:
-          "Worker downloads public media without browser cookies or access-control bypass.",
+          sourcePreview?.objectKey
+            ? "Worker reuses the temporary preview source object."
+            : "Worker downloads public media without browser cookies or access-control bypass.",
         thumbnailSeconds: parsed.data.thumbnailSeconds,
         thumbnailCrop: crop,
       },
@@ -130,8 +165,9 @@ export async function POST(request: Request) {
     prisma,
     submission,
     source: {
-      kind: "url",
+      kind: sourcePreview?.objectKey ? "download" : "url",
       provider,
+      objectKey: sourcePreview?.objectKey,
       url: sourceUrl.href,
     },
     trim: {

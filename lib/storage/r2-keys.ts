@@ -10,6 +10,10 @@ export function processingSourceKey(submissionId: string, extension: string) {
   return `processing/${submissionId}/source.${stripDot(extension)}`;
 }
 
+export function tempPreviewSourceKey(previewId: string, filename: string) {
+  return `tmp/previews/${previewId}/${sanitizeFilename(filename)}`;
+}
+
 export function wavvDerivativeKey(
   wavvId: string,
   derivative: "audio" | "video" | "thumbnail" | "metadata",

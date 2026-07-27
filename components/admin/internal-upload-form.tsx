@@ -303,6 +303,7 @@ export function InternalUploadForm() {
       },
       body: JSON.stringify({
         sourceUrl: readFormString(formData, "sourceUrl"),
+        sourcePreviewId: readFormString(formData, "sourcePreviewId"),
         title: readFormString(formData, "title"),
         tags: parseTagInput(readFormString(formData, "tags")),
         startSeconds: readOptionalNumber(formData, "startSeconds"),
@@ -493,6 +494,11 @@ export function InternalUploadForm() {
             />
 
             <input type="hidden" name="title" value={submissionTitle} />
+            <input
+              type="hidden"
+              name="sourcePreviewId"
+              value={linkedPreview?.previewId ?? ""}
+            />
 
             {activeStep === "tags" ? (
               <TagsInput
@@ -710,20 +716,44 @@ function LinkedPreviewLoader({
           }),
         });
         const result = (await readJsonResponse(response)) as
-          LinkedPreview | ErrorResponse;
+          LinkedPreview | SourcePreviewPending | ErrorResponse;
 
-        if (!response.ok || !("mediaUrl" in result)) {
+        if (!response.ok) {
           if (isCancelled) {
             return;
           }
 
+          const message =
+            "message" in result && result.message
+              ? result.message
+              : "Preview could not be loaded.";
+          const code = "code" in result ? result.code : undefined;
+
           setPreviewState({
             status: "error",
-            code: "code" in result ? result.code : undefined,
-            message:
-              "message" in result
-                ? result.message
-                : "Preview could not be loaded.",
+            message,
+            ...(code ? { code } : {}),
+          });
+          return;
+        }
+
+        if (!("mediaUrl" in result)) {
+          if (!("previewId" in result)) {
+            throw new Error("Preview could not be started.");
+          }
+
+          const readyPreview = await pollSourcePreview(result.previewId, () =>
+            isCancelled,
+          );
+
+          if (isCancelled) {
+            return;
+          }
+
+          setLinkedPreview(readyPreview);
+          setPreviewState({
+            status: "idle",
+            message: "",
           });
           return;
         }
@@ -775,6 +805,45 @@ function LinkedPreviewLoader({
       ) : null}
     </div>
   );
+}
+
+async function pollSourcePreview(
+  previewId: string,
+  isCancelled: () => boolean,
+) {
+  const timeoutAt = Date.now() + 2 * 60 * 1000;
+
+  while (!isCancelled()) {
+    const response = await fetch(`/api/admin/source-previews/${previewId}`);
+    const result = (await readJsonResponse(response)) as
+      | LinkedPreview
+      | SourcePreviewPending
+      | ErrorResponse;
+
+    if (!response.ok) {
+      throw new Error(
+        "message" in result ? result.message : "Preview could not be loaded.",
+      );
+    }
+
+    if ("mediaUrl" in result) {
+      return result;
+    }
+
+    if ("status" in result && result.status === "FAILED") {
+      throw new Error(
+        "message" in result ? result.message : "Preview processing failed.",
+      );
+    }
+
+    if (Date.now() > timeoutAt) {
+      throw new Error("Preview processing is still running. Try again shortly.");
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+
+  throw new Error("Preview request was cancelled.");
 }
 
 function MediaScrubber({
@@ -1956,8 +2025,17 @@ type LinkedPreview = {
   filename: string;
   title?: string;
   sizeBytes: number;
+  durationSeconds?: number;
   contentType: string;
+  sourceUrl?: string;
   mediaUrl: string;
+};
+
+type SourcePreviewPending = {
+  previewId: string;
+  provider: string;
+  status: "QUEUED" | "PROCESSING" | "FAILED" | "EXPIRED";
+  message?: string;
 };
 
 type UploadIntentResponse = {

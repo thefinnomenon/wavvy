@@ -1,10 +1,8 @@
-import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
-import { Readable } from "node:stream";
 import path from "node:path";
 import { NextResponse } from "next/server";
 
-import { localDataDir } from "@/lib/local-data-dir";
+import { requirePrisma } from "@/lib/db/prisma";
+import { mediaStorage } from "@/lib/storage/media-storage";
 import { getAdminActorForRequest } from "@/server/services/admin-access";
 
 type RouteContext = {
@@ -26,90 +24,77 @@ export async function GET(request: Request, context: RouteContext) {
 
   const { previewId, filename } = await context.params;
 
-  if (
-    !/^[a-f0-9-]{36}$/i.test(previewId) ||
-    filename !== path.basename(filename)
-  ) {
+  if (filename !== path.basename(filename)) {
     return NextResponse.json(
       { message: "Invalid preview path." },
       { status: 400 },
     );
   }
 
-  const absolutePath = localDataDir("imports", `preview-${previewId}`, filename);
-  const stats = await stat(absolutePath);
-  const range = request.headers.get("range");
-  const contentType = contentTypeFor(filename);
+  const preview = await requirePrisma().sourcePreview.findUnique({
+    where: { id: previewId },
+  });
 
-  if (range) {
-    const parsed = parseRange(range, stats.size);
-
-    if (!parsed) {
-      return new Response(null, {
-        status: 416,
-        headers: {
-          "content-range": `bytes */${stats.size}`,
-          "accept-ranges": "bytes",
-        },
-      });
-    }
-
-    const stream = Readable.toWeb(
-      createReadStream(absolutePath, {
-        start: parsed.start,
-        end: parsed.end,
-      }),
-    );
-
-    return new Response(stream as BodyInit, {
-      status: 206,
-      headers: {
-        "content-type": contentType,
-        "content-length": String(parsed.end - parsed.start + 1),
-        "content-range": `bytes ${parsed.start}-${parsed.end}/${stats.size}`,
-        "accept-ranges": "bytes",
-        "cache-control": "private, max-age=3600",
-      },
-    });
+  if (
+    !preview ||
+    preview.userId !== user.id ||
+    preview.status !== "READY" ||
+    !preview.objectKey ||
+    preview.filename !== filename
+  ) {
+    return NextResponse.json({ message: "Preview not found." }, { status: 404 });
   }
 
-  const stream = Readable.toWeb(createReadStream(absolutePath));
+  const headers: HeadersInit = {};
+  const range = request.headers.get("range");
 
-  return new Response(stream as BodyInit, {
-    headers: {
-      "content-type": contentType,
-      "content-length": String(stats.size),
-      "accept-ranges": "bytes",
-      "cache-control": "private, max-age=3600",
-    },
+  if (range) {
+    headers.range = range;
+  }
+
+  const response = await fetch(await mediaStorage.getPrivateUrl(preview.objectKey), {
+    headers,
+  });
+
+  if (!response.ok && response.status !== 206) {
+    return NextResponse.json(
+      { message: `Preview media could not be loaded: HTTP ${response.status}.` },
+      { status: 502 },
+    );
+  }
+
+  return new Response(response.body, {
+    status: response.status,
+    headers: mediaHeaders(response, preview.contentType, filename),
   });
 }
 
-function parseRange(range: string, size: number) {
-  const match = range.match(/^bytes=(\d*)-(\d*)$/);
+function mediaHeaders(
+  response: Response,
+  contentType: string | null,
+  filename: string,
+) {
+  const headers = new Headers();
+  const passThrough = [
+    "content-length",
+    "content-range",
+    "accept-ranges",
+    "etag",
+    "last-modified",
+  ];
 
-  if (!match) {
-    return null;
+  for (const name of passThrough) {
+    const value = response.headers.get(name);
+
+    if (value) {
+      headers.set(name, value);
+    }
   }
 
-  const [, startText, endText] = match;
-  const start = startText ? Number(startText) : 0;
-  const end = endText ? Number(endText) : size - 1;
+  headers.set("content-type", contentType ?? contentTypeFor(filename));
+  headers.set("cache-control", "private, max-age=300");
 
-  if (
-    !Number.isInteger(start) ||
-    !Number.isInteger(end) ||
-    start < 0 ||
-    end < start ||
-    start >= size
-  ) {
-    return null;
-  }
-
-  return {
-    start,
-    end: Math.min(end, size - 1),
-  };
+  return headers;
 }
 
 function contentTypeFor(filename: string) {

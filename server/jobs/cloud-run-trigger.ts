@@ -15,9 +15,19 @@ export type CloudRunTriggerResult =
       response: unknown;
     };
 
-export async function triggerSubmissionCloudRunJob(input: {
-  submissionId: string;
-}): Promise<CloudRunTriggerResult> {
+type CloudRunProcessingTarget =
+  | {
+      submissionId: string;
+      sourcePreviewId?: never;
+    }
+  | {
+      sourcePreviewId: string;
+      submissionId?: never;
+    };
+
+export async function triggerSubmissionCloudRunJob(
+  input: CloudRunProcessingTarget,
+): Promise<CloudRunTriggerResult> {
   if (!isCloudRunProcessingConfigured()) {
     return {
       triggered: false,
@@ -49,7 +59,7 @@ export async function triggerSubmissionCloudRunJob(input: {
         authorization: `Bearer ${accessToken}`,
         "content-type": "application/json",
       },
-      body: JSON.stringify(buildCloudRunJobRunRequest(input.submissionId)),
+      body: JSON.stringify(buildCloudRunJobRunRequest(input)),
     },
   );
   const result = await readJsonResponse(response);
@@ -69,24 +79,40 @@ export async function triggerSubmissionCloudRunJob(input: {
   };
 }
 
-export function buildCloudRunJobRunRequest(submissionId: string) {
+export function buildCloudRunJobRunRequest(
+  target: CloudRunProcessingTarget | string,
+) {
+  const input =
+    typeof target === "string" ? { submissionId: target } : target;
+  const args = ["npm", "run", "worker", "--"];
+  const env: Array<{ name: string; value: string }> = [];
+
+  if (input.submissionId) {
+    args.push(`--submission-id=${input.submissionId}`);
+    env.push({
+      name: "WAVVY_SUBMISSION_ID",
+      value: input.submissionId,
+    });
+  } else {
+    const sourcePreviewId = input.sourcePreviewId;
+
+    if (!sourcePreviewId) {
+      throw new Error("A source preview id is required.");
+    }
+
+    args.push(`--source-preview-id=${sourcePreviewId}`);
+    env.push({
+      name: "WAVVY_SOURCE_PREVIEW_ID",
+      value: sourcePreviewId,
+    });
+  }
+
   return {
     overrides: {
       containerOverrides: [
         {
-          args: [
-            "npm",
-            "run",
-            "worker",
-            "--",
-            `--submission-id=${submissionId}`,
-          ],
-          env: [
-            {
-              name: "WAVVY_SUBMISSION_ID",
-              value: submissionId,
-            },
-          ],
+          args,
+          env,
         },
       ],
       taskCount: 1,

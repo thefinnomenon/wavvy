@@ -1,12 +1,11 @@
-import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { requirePrisma } from "@/lib/db/prisma";
+import { canonicalSourceUrl } from "@/lib/media/canonical-source-url";
 import { detectMediaProvider } from "@/lib/media/source-adapters";
-import {
-  canDownloadProvider,
-  downloadSourceMedia,
-} from "@/server/importers/media-downloader";
+import { canDownloadProvider } from "@/server/importers/media-downloader";
+import { triggerSubmissionCloudRunJob } from "@/server/jobs/cloud-run-trigger";
 import { getAdminActorForRequest } from "@/server/services/admin-access";
 
 const createPreviewSchema = z.object({
@@ -32,22 +31,9 @@ export async function POST(request: Request) {
     );
   }
 
-  const provider = detectMediaProvider(parsed.data.url);
-
-  if (
-    process.env.VERCEL &&
-    provider !== "direct-audio" &&
-    provider !== "direct-video"
-  ) {
-    return NextResponse.json(
-      {
-        code: "PREVIEW_UNAVAILABLE",
-        message:
-          "Linked previews are processed in Cloud Run in production. Submit the source and it will publish after processing.",
-      },
-      { status: 501 },
-    );
-  }
+  const originalUrl = parsed.data.url;
+  const sourceUrl = canonicalSourceUrl(originalUrl);
+  const provider = detectMediaProvider(sourceUrl);
 
   if (!canDownloadProvider(provider)) {
     return NextResponse.json(
@@ -56,59 +42,53 @@ export async function POST(request: Request) {
     );
   }
 
-  const previewId = randomUUID();
+  const prisma = requirePrisma();
+  const preview = await prisma.sourcePreview.create({
+    data: {
+      userId: user.id,
+      originalUrl,
+      canonicalUrl: sourceUrl,
+      provider,
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      metadata: {
+        lifecyclePrefix: "tmp/previews/",
+        lifecycleExpiresAfterDays: 1,
+      },
+    },
+  });
 
   try {
-    const downloaded = await downloadSourceMedia({
-      submissionId: `preview-${previewId}`,
-      url: parsed.data.url,
+    const trigger = await triggerSubmissionCloudRunJob({
+      sourcePreviewId: preview.id,
     });
 
-    return NextResponse.json({
-      previewId,
-      provider,
-      filename: downloaded.filename,
-      title: downloaded.title,
-      sizeBytes: downloaded.sizeBytes,
-      contentType:
-        downloaded.contentType ?? contentTypeFor(downloaded.filename),
-      mediaUrl: `/api/admin/source-previews/${previewId}/media/${encodeURIComponent(downloaded.filename)}`,
-    });
+    if (!trigger.triggered) {
+      throw new Error("Cloud Run preview processing is not configured.");
+    }
   } catch (error) {
-    return NextResponse.json(
-      {
-        message:
-          error instanceof Error
-            ? error.message
-            : "Preview could not be downloaded.",
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Preview processing could not be started.";
+
+    await prisma.sourcePreview.update({
+      where: { id: preview.id },
+      data: {
+        status: "FAILED",
+        errorCode: "CLOUD_RUN_TRIGGER_FAILED",
+        errorMessage: message,
       },
-      { status: 502 },
-    );
-  }
-}
+    });
 
-function contentTypeFor(filename: string) {
-  const lower = filename.toLowerCase();
-
-  if (lower.endsWith(".mp3")) {
-    return "audio/mpeg";
+    return NextResponse.json({ message }, { status: 502 });
   }
 
-  if (lower.endsWith(".m4a") || lower.endsWith(".aac")) {
-    return "audio/mp4";
-  }
-
-  if (lower.endsWith(".webm")) {
-    return "video/webm";
-  }
-
-  if (lower.endsWith(".mov")) {
-    return "video/quicktime";
-  }
-
-  if (lower.endsWith(".mp4")) {
-    return "video/mp4";
-  }
-
-  return "application/octet-stream";
+  return NextResponse.json(
+    {
+      previewId: preview.id,
+      provider,
+      status: preview.status,
+    },
+    { status: 202 },
+  );
 }
