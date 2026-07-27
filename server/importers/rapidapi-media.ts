@@ -60,9 +60,10 @@ export async function* resolveRapidApiMediaCandidates(input: {
   for (const request of requests) {
     try {
       const payload = await requestRapidApiJson(request);
-      const mediaUrl = bestMediaUrl(payload, {
-        requireAudio: input.provider === "youtube",
+      const candidate = bestMediaCandidate(payload, {
+        provider: input.provider,
       });
+      const mediaUrl = candidate?.url;
 
       if (!mediaUrl) {
         errors.push(`${request.id} did not return a downloadable media URL.`);
@@ -71,6 +72,7 @@ export async function* resolveRapidApiMediaCandidates(input: {
 
       const title = bestString(payload, ["title", "caption", "description"]);
       const contentType =
+        candidate.mimeType ??
         bestString(payload, ["mimeType", "mime_type", "contentType"]) ??
         contentTypeForUrl(mediaUrl);
 
@@ -83,12 +85,12 @@ export async function* resolveRapidApiMediaCandidates(input: {
         filename: filenameForMediaUrl(mediaUrl, input.provider, contentType),
         title: title ? cleanTitle(title) : undefined,
         contentType,
-        sizeBytes: bestNumber(payload, ["size", "sizeBytes", "filesize"]),
-        durationSeconds: bestNumber(payload, [
-          "duration",
-          "durationSeconds",
-          "duration_sec",
-        ]),
+        sizeBytes:
+          candidate.sizeBytes ??
+          bestNumber(payload, ["size", "sizeBytes", "filesize"]),
+        durationSeconds:
+          candidate.durationSeconds ??
+          bestNumber(payload, ["duration", "durationSeconds", "duration_sec"]),
         downloader: "rapidapi",
         host: request.host,
         endpoint: request.endpoint,
@@ -336,18 +338,23 @@ function isRetryableRapidApiError(error: Error) {
   return /HTTP (403|408|409|425|429|5\d\d)/.test(error.message);
 }
 
-function bestMediaUrl(
+function bestMediaCandidate(
   payload: unknown,
-  options: { requireAudio?: boolean } = {},
+  options: { provider: MediaProvider },
 ) {
   const candidates = collectUrlCandidates(payload)
-    .filter((candidate) => isProbablyMediaUrl(candidate.url))
-    .filter(
-      (candidate) => !options.requireAudio || candidateHasAudio(candidate),
-    )
-    .sort((a, b) => scoreUrlCandidate(b) - scoreUrlCandidate(a));
+    .filter((candidate) => isProbablyMediaUrl(candidate.url));
 
-  return candidates[0]?.url;
+  if (options.provider === "youtube") {
+    return candidates
+      .filter((candidate) => candidateHasAudio(candidate))
+      .filter((candidate) => candidateHasVideo(candidate))
+      .sort((a, b) => scoreYouTubeCandidate(b) - scoreYouTubeCandidate(a))[0];
+  }
+
+  return candidates.sort((a, b) => scoreUrlCandidate(b) - scoreUrlCandidate(a))[
+    0
+  ];
 }
 
 function collectUrlCandidates(
@@ -392,6 +399,16 @@ function collectUrlCandidates(
             valueOfKey(value, ["mimeType", "mime_type", "contentType"]),
           ),
           hasAudio: booleanValue(valueOfKey(value, ["hasAudio"])),
+          hasVideo: booleanValue(valueOfKey(value, ["hasVideo"])),
+          width: numberValue(valueOfKey(value, ["width"])),
+          height: numberValue(valueOfKey(value, ["height"])),
+          sizeBytes: bestNumber(value, [
+            "contentLength",
+            "size",
+            "sizeBytes",
+            "filesize",
+          ]),
+          durationSeconds: durationSecondsFromCandidate(value),
         });
         continue;
       }
@@ -409,6 +426,11 @@ type UrlCandidate = {
   label: string;
   mimeType?: string;
   hasAudio?: boolean;
+  hasVideo?: boolean;
+  width?: number;
+  height?: number;
+  sizeBytes?: number;
+  durationSeconds?: number;
 };
 
 function scoreUrlCandidate(candidate: UrlCandidate) {
@@ -438,6 +460,36 @@ function candidateHasAudio(candidate: UrlCandidate) {
     `${candidate.path} ${candidate.url} ${candidate.mimeType ?? ""}`.toLowerCase();
 
   return candidate.hasAudio === true || haystack.includes("mp4a");
+}
+
+function candidateHasVideo(candidate: UrlCandidate) {
+  const haystack =
+    `${candidate.path} ${candidate.url} ${candidate.mimeType ?? ""}`.toLowerCase();
+
+  return (
+    candidate.hasVideo === true ||
+    haystack.includes("video/") ||
+    candidate.path.includes("videos.")
+  );
+}
+
+function scoreYouTubeCandidate(candidate: UrlCandidate) {
+  let score = scoreUrlCandidate(candidate);
+  const haystack =
+    `${candidate.label} ${candidate.path} ${candidate.url} ${candidate.mimeType ?? ""}`.toLowerCase();
+  const height = candidate.height ?? qualityHeight(candidate.label);
+
+  if (haystack.includes("video/mp4")) score += 200;
+  if (haystack.includes("video/webm")) score -= 100;
+  if (candidate.hasAudio === true) score += 150;
+  if (candidate.hasVideo === true) score += 150;
+
+  if (height) {
+    score += 200 - Math.abs(height - 360);
+    if (height > 720) score -= height - 720;
+  }
+
+  return score;
 }
 
 function isProbablyMediaUrl(url: string) {
@@ -514,8 +566,32 @@ function stringValue(value: unknown) {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 
+function numberValue(value: unknown) {
+  const parsed = typeof value === "number" ? value : Number(value);
+
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
+
 function booleanValue(value: unknown) {
   return typeof value === "boolean" ? value : undefined;
+}
+
+function durationSecondsFromCandidate(value: object) {
+  const approxDurationMs = numberValue(valueOfKey(value, ["approxDurationMs"]));
+
+  if (approxDurationMs !== undefined) {
+    return approxDurationMs / 1000;
+  }
+
+  return numberValue(
+    valueOfKey(value, ["duration", "durationSeconds", "duration_sec"]),
+  );
+}
+
+function qualityHeight(value: string) {
+  const match = value.match(/(\d{3,4})p/i);
+
+  return match ? Number(match[1]) : undefined;
 }
 
 function youtubeVideoId(sourceUrl: string) {

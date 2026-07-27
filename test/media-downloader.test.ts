@@ -150,14 +150,40 @@ describe("source media downloader", () => {
             {
               url: "https://cdn.example.com/youtube-video-only.mp4",
               mimeType: 'video/mp4; codecs="avc1.4d401f"',
-              quality: "480p",
+              quality: "720p",
               hasAudio: false,
+              hasVideo: true,
+              width: 1280,
+              height: 720,
             },
             {
               url: "https://cdn.example.com/youtube-source.mp4",
               mimeType: 'video/mp4; codecs="avc1.42001E, mp4a.40.2"',
               quality: "360p",
               hasAudio: true,
+              hasVideo: true,
+              width: 640,
+              height: 360,
+              contentLength: "11829048",
+            },
+            {
+              url: "https://cdn.example.com/youtube-large-source.mp4",
+              mimeType: 'video/mp4; codecs="avc1.64001F, mp4a.40.2"',
+              quality: "720p",
+              hasAudio: true,
+              hasVideo: true,
+              width: 1280,
+              height: 720,
+              contentLength: "26455880",
+            },
+          ],
+        },
+        audios: {
+          items: [
+            {
+              url: "https://cdn.example.com/youtube-audio-only.m4a",
+              mimeType: 'audio/mp4; codecs="mp4a.40.2"',
+              contentLength: "3449447",
             },
           ],
         },
@@ -173,6 +199,8 @@ describe("source media downloader", () => {
       provider: "youtube",
       mediaUrl: "https://cdn.example.com/youtube-source.mp4",
       filename: "youtube-source.mp4",
+      contentType: 'video/mp4; codecs="avc1.42001E, mp4a.40.2"',
+      sizeBytes: 11829048,
       host: "youtube-media-downloader.p.rapidapi.com",
       endpoint: "/v2/video/details",
     });
@@ -226,6 +254,14 @@ describe("source media downloader", () => {
               mimeType: 'video/mp4; codecs="avc1.4d401e"',
               quality: "360p",
               hasAudio: false,
+            },
+          ],
+        },
+        audios: {
+          items: [
+            {
+              url: "https://cdn.example.com/youtube-audio-only.m4a",
+              mimeType: 'audio/mp4; codecs="mp4a.40.2"',
             },
           ],
         },
