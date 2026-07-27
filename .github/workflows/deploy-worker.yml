@@ -5,14 +5,21 @@ on:
     branches:
       - main
     paths:
-      - ".github/workflows/deploy-worker.yml"
       - "Dockerfile"
       - "compose.worker.yml"
-      - "lib/**"
+      - "lib/db/**"
+      - "lib/env/**"
+      - "lib/media/source-adapters.ts"
+      - "lib/normalize-search.ts"
+      - "lib/local-data-dir.ts"
+      - "lib/storage/**"
+      - "lib/validation/slug.ts"
       - "package-lock.json"
       - "package.json"
       - "prisma/**"
-      - "server/**"
+      - "server/importers/**"
+      - "server/jobs/pipeline.ts"
+      - "server/worker/**"
   workflow_dispatch:
 
 concurrency:
