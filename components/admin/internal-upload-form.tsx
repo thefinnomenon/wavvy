@@ -269,10 +269,9 @@ export function InternalUploadForm() {
         );
       }
 
-      const uploadResponse = await fetch(uploadIntent.upload.url, {
-        method: "PUT",
-        headers: uploadIntent.upload.headers,
-        body: file,
+      const uploadResponse = await uploadFileToStorage({
+        file,
+        upload: uploadIntent.upload,
       });
 
       if (!uploadResponse.ok) {
@@ -2145,6 +2144,27 @@ async function readJsonResponse(response: Response) {
         ? "Preview returned an invalid response."
         : `Preview download failed: HTTP ${response.status}.`,
     };
+  }
+}
+
+async function uploadFileToStorage(input: {
+  file: File;
+  upload: UploadIntentResponse["upload"];
+}) {
+  try {
+    return await fetch(input.upload.url, {
+      method: "PUT",
+      headers: input.upload.headers,
+      body: input.file,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+
+    throw new Error(
+      message === "Load failed"
+        ? "Upload failed before R2 accepted the file. Check the R2 CORS policy for this app origin."
+        : "Upload failed before R2 accepted the file.",
+    );
   }
 }
 
