@@ -6,7 +6,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
-import { isR2Configured, serverEnv } from "@/lib/env/server";
+import { getR2Endpoint, isR2Configured, serverEnv } from "@/lib/env/server";
 
 export type CreateUploadUrlInput = {
   key: string;
@@ -46,7 +46,7 @@ function createR2Client() {
 
   return new S3Client({
     region: "auto",
-    endpoint: serverEnv.R2_ENDPOINT,
+    endpoint: getR2Endpoint(),
     credentials: {
       accessKeyId: serverEnv.R2_ACCESS_KEY_ID ?? "",
       secretAccessKey: serverEnv.R2_SECRET_ACCESS_KEY ?? "",

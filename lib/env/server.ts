@@ -59,10 +59,18 @@ export function isR2Configured() {
     serverEnv.R2_ACCESS_KEY_ID &&
     serverEnv.R2_SECRET_ACCESS_KEY &&
     serverEnv.R2_BUCKET_NAME &&
-    serverEnv.R2_ENDPOINT,
+    getR2Endpoint(),
   );
 }
 
 export function isGoogleAuthConfigured() {
   return Boolean(serverEnv.GOOGLE_CLIENT_ID && serverEnv.GOOGLE_CLIENT_SECRET);
+}
+
+export function getR2Endpoint() {
+  if (serverEnv.R2_ACCOUNT_ID) {
+    return `https://${serverEnv.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`;
+  }
+
+  return serverEnv.R2_ENDPOINT;
 }
