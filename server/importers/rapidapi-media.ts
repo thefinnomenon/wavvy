@@ -122,6 +122,18 @@ function buildRapidApiRequests(provider: MediaProvider, sourceUrl: string) {
     profile: defaultRequestForProvider(provider, sourceUrl),
   });
 
+  if (provider === "youtube") {
+    return [
+      primary,
+      buildRapidApiRequest({
+        provider,
+        sourceUrl,
+        profile: youtubeSocialMediaRequest(sourceUrl),
+        envPrefix: "RAPIDAPI_YOUTUBE_FALLBACK_DOWNLOADER",
+      }),
+    ];
+  }
+
   if (provider !== "tiktok") {
     return [primary];
   }
@@ -253,6 +265,19 @@ function tiktokFallbackRequest(sourceUrl: string): RapidApiRequestProfile {
   };
 }
 
+function youtubeSocialMediaRequest(sourceUrl: string): RapidApiRequestProfile {
+  return {
+    id: "social-media-video-downloader-youtube",
+    host: socialMediaDownloaderHost,
+    method: "GET",
+    endpoint: "/youtube/v3/video/details",
+    query: {
+      videoId: youtubeVideoId(sourceUrl),
+      urlAccess: process.env.RAPIDAPI_YOUTUBE_FALLBACK_URL_ACCESS ?? "proxied",
+    },
+  };
+}
+
 async function requestRapidApiJson(
   request: ReturnType<typeof buildRapidApiRequest>,
 ) {
@@ -346,6 +371,8 @@ function scoreUrlCandidate(candidate: {
   if (haystack.includes("video")) score += 20;
   if (haystack.includes("download")) score += 15;
   if (haystack.includes("render")) score += 10;
+  if (haystack.includes("redirector")) score += 10;
+  if (haystack.includes("tunnel")) score += 10;
   if (haystack.includes("thumbnail")) score -= 35;
   if (haystack.includes("image")) score -= 25;
   if (haystack.includes(".jpg") || haystack.includes(".webp")) score -= 30;
@@ -369,6 +396,8 @@ function isProbablyMediaUrl(url: string) {
     /\.(mp4|mov|webm|m4v|m3u8)(\?|$)/.test(lower) ||
     lower.includes("video") ||
     lower.includes("download") ||
+    lower.includes("redirector") ||
+    lower.includes("tunnel") ||
     lower.includes("render")
   );
 }

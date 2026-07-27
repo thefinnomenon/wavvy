@@ -25,6 +25,7 @@ describe("source media downloader", () => {
     "RAPIDAPI_VIDEO_DOWNLOADER_KEY",
     "RAPIDAPI_VIDEO_DOWNLOADER_HOST",
     "RAPIDAPI_YOUTUBE_DOWNLOADER_HOST",
+    "RAPIDAPI_YOUTUBE_FALLBACK_DOWNLOADER_HOST",
     "RAPIDAPI_INSTAGRAM_DOWNLOADER_HOST",
     "RAPIDAPI_TIKTOK_DOWNLOADER_HOST",
     "RAPIDAPI_TIKTOK_FALLBACK_DOWNLOADER_HOST",
@@ -157,6 +158,65 @@ describe("source media downloader", () => {
       filename: "youtube-source.mp4",
       host: "youtube-media-downloader.p.rapidapi.com",
       endpoint: "/v2/video/details",
+    });
+  });
+
+  it("falls back to proxied Social Media Video Downloader for YouTube", async () => {
+    process.env.RAPIDAPI_KEY = "test-key";
+    const seenHosts: string[] = [];
+
+    globalThis.fetch = vi.fn(async (input) => {
+      const requestUrl = new URL(String(input));
+      seenHosts.push(requestUrl.hostname);
+
+      if (requestUrl.hostname === "youtube-media-downloader.p.rapidapi.com") {
+        return new Response(
+          JSON.stringify({
+            errorId: "UnexpectedError",
+            reason: "Unexpected error occurred.",
+          }),
+          {
+            status: 403,
+            headers: { "content-type": "application/json" },
+          },
+        );
+      }
+
+      expect(requestUrl.hostname).toBe(
+        "social-media-video-downloader.p.rapidapi.com",
+      );
+      expect(requestUrl.pathname).toBe("/youtube/v3/video/details");
+      expect(requestUrl.searchParams.get("videoId")).toBe("YV9I89ndkKY");
+      expect(requestUrl.searchParams.get("urlAccess")).toBe("proxied");
+
+      return Response.json({
+        contents: [
+          {
+            videos: [
+              {
+                url: "https://api-v3.smvd.xyz/youtube/utils/redirector/source",
+              },
+            ],
+          },
+        ],
+      });
+    }) as typeof fetch;
+
+    const resolved = await resolveRapidApiMedia({
+      provider: "youtube",
+      url: "https://www.youtube.com/watch?v=YV9I89ndkKY",
+    });
+
+    expect(seenHosts).toEqual([
+      "youtube-media-downloader.p.rapidapi.com",
+      "social-media-video-downloader.p.rapidapi.com",
+    ]);
+    expect(resolved).toMatchObject({
+      provider: "youtube",
+      mediaUrl: "https://api-v3.smvd.xyz/youtube/utils/redirector/source",
+      filename: "source-youtube.mp4",
+      host: "social-media-video-downloader.p.rapidapi.com",
+      endpoint: "/youtube/v3/video/details",
     });
   });
 
