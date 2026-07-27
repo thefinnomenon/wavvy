@@ -13,7 +13,6 @@ import {
   Upload,
 } from "lucide-react";
 import {
-  useActionState,
   useCallback,
   useEffect,
   useRef,
@@ -28,7 +27,6 @@ import {
 } from "react";
 import { Range } from "react-range";
 
-import { createInternalUploadSubmission } from "@/app/admin/upload/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -48,13 +46,6 @@ const COVER_CROP_SIZE_RATIO = 0.42;
 type UploadStep = "source" | "trim" | "cover" | "tags";
 
 export function InternalUploadForm() {
-  const [state, formAction, isPending] = useActionState(
-    createInternalUploadSubmission,
-    {
-      status: "idle",
-      message: "",
-    },
-  );
   const formRef = useRef<HTMLFormElement>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isDirectUploading, setIsDirectUploading] = useState(false);
@@ -83,7 +74,7 @@ export function InternalUploadForm() {
   const [isCoverConfirmed, setIsCoverConfirmed] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
   const [mediaActions, setMediaActions] = useState<ReactNode>(null);
-  const isSubmitting = isPending || isDirectUploading;
+  const isSubmitting = isDirectUploading;
   const currentOrigin = useCurrentOrigin();
   const displaySourceUrl = sourceUrlForOrigin(sourceUrl, currentOrigin);
   const sourceProvider = detectProvider(displaySourceUrl);
@@ -180,37 +171,28 @@ export function InternalUploadForm() {
     showToast("success", "Submitted. It will publish after processing.");
   }, [resetSourceSelection, showToast]);
 
-  useEffect(() => {
-    let timeout: number | undefined;
-
-    if (state.status === "success") {
-      timeout = window.setTimeout(() => {
-        handleSubmissionSuccess();
-      }, 0);
-    } else if (state.status === "error" && state.message) {
-      timeout = window.setTimeout(() => {
-        showToast("error", state.message);
-      }, 0);
-    }
-
-    return () => {
-      if (timeout !== undefined) {
-        window.clearTimeout(timeout);
-      }
-    };
-  }, [handleSubmissionSuccess, showToast, state.message, state.status]);
-
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     const form = event.currentTarget;
     const formData = new FormData(form);
     const file = formData.get("mediaFile");
 
-    if (!(file instanceof File) || file.size <= 0) {
-      return;
-    }
-
     event.preventDefault();
     setIsDirectUploading(true);
+
+    if (!(file instanceof File) || file.size <= 0) {
+      try {
+        await submitSourceUrl(formData);
+        handleSubmissionSuccess();
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Source link failed.";
+        showToast("error", message);
+      } finally {
+        setIsDirectUploading(false);
+      }
+
+      return;
+    }
 
     try {
       const createResponse = await fetch("/api/admin/uploads", {
@@ -303,6 +285,36 @@ export function InternalUploadForm() {
     }
   }
 
+  async function submitSourceUrl(formData: FormData) {
+    const response = await fetch("/api/admin/source-submissions", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        sourceUrl: readFormString(formData, "sourceUrl"),
+        title: readFormString(formData, "title"),
+        tags: parseTagInput(readFormString(formData, "tags")),
+        startSeconds: readOptionalNumber(formData, "startSeconds"),
+        endSeconds: readOptionalNumber(formData, "endSeconds"),
+        thumbnailSeconds: readOptionalNumber(formData, "thumbnailSeconds"),
+        coverCropX: readOptionalNumber(formData, "coverCropX"),
+        coverCropY: readOptionalNumber(formData, "coverCropY"),
+      }),
+    });
+    const result = (await readJsonResponse(response)) as
+      | CompleteUploadResponse
+      | ErrorResponse;
+
+    if (!response.ok || !("jobCount" in result)) {
+      throw new Error(
+        "message" in result
+          ? result.message
+          : "Source link could not be submitted.",
+      );
+    }
+  }
+
   function handleTagInputKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
     if (event.key !== "Tab") {
       return;
@@ -322,7 +334,6 @@ export function InternalUploadForm() {
   return (
     <form
       ref={formRef}
-      action={formAction}
       onSubmit={handleSubmit}
       className="grid content-start gap-5"
     >

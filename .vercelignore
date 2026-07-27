@@ -1,0 +1,14 @@
+.agents
+.env
+.env.*
+!.env.example
+.git
+.github
+.local
+.next
+.vercel
+coverage
+dist
+node_modules
+*.tsbuildinfo
+skills-lock.json
