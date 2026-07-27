@@ -1,0 +1,176 @@
+"use client";
+
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+
+import {
+  formatShareError,
+  getShareCapabilityDecision,
+  isShareDismissalError,
+  loadShareableMediaFile,
+  mediaSpecs,
+  shareFile,
+  type MediaKind,
+  type MediaLoadState,
+  type ShareCapabilityDecision,
+} from "@/lib/share-media";
+
+const loadingState: MediaLoadState = {
+  status: "loading",
+  file: null,
+  diagnostics: null,
+  error: null,
+};
+
+const idleState: MediaLoadState = {
+  status: "idle",
+  file: null,
+  diagnostics: null,
+  error: null,
+};
+
+type ShareableMediaOptions = {
+  audioUrl: string;
+  videoUrl?: string;
+};
+
+export function useShareableMedia({
+  audioUrl,
+  videoUrl,
+}: ShareableMediaOptions) {
+  const [audio, setAudio] = useState<MediaLoadState>(loadingState);
+  const [video, setVideo] = useState<MediaLoadState>(loadingState);
+  const [lastShareError, setLastShareError] = useState<string | null>(null);
+  const [lastShareStatus, setLastShareStatus] = useState<string | null>(null);
+  const browserReady = useBrowserReady();
+  const effectiveVideo = videoUrl ? video : idleState;
+
+  useEffect(() => {
+    void preload("audio", audioUrl).then(setAudio);
+  }, [audioUrl]);
+
+  useEffect(() => {
+    if (!videoUrl) {
+      return;
+    }
+
+    void preload("video", videoUrl).then(setVideo);
+  }, [videoUrl]);
+
+  const capabilities = useMemo(() => {
+    return {
+      audio: getCapability(audio, browserReady),
+      video: getCapability(effectiveVideo, browserReady),
+    };
+  }, [audio, browserReady, effectiveVideo]);
+
+  async function share(kind: MediaKind) {
+    setLastShareError(null);
+    setLastShareStatus(null);
+
+    const state = kind === "audio" ? audio : effectiveVideo;
+    const capability = capabilities[kind];
+
+    if (!state.file || !capability.enabled) {
+      const message = capability.reason;
+      setLastShareError(message);
+      throw new Error(message);
+    }
+
+    try {
+      await shareFile(state.file);
+      setLastShareStatus(`${kind === "audio" ? "Audio" : "Video"} shared.`);
+    } catch (error) {
+      if (isShareDismissalError(error)) {
+        return;
+      }
+
+      const formatted = formatShareError(error);
+      setLastShareError(formatted);
+      throw error;
+    }
+  }
+
+  return {
+    audio,
+    video: effectiveVideo,
+    capabilities,
+    lastShareError,
+    lastShareStatus,
+    share,
+  };
+}
+
+async function preload(kind: MediaKind, url: string): Promise<MediaLoadState> {
+  const spec = {
+    ...mediaSpecs[kind],
+    url,
+  };
+
+  return loadShareableMediaFile(spec)
+    .then((loaded) => ({
+      status: "ready" as const,
+      file: loaded.file,
+      diagnostics: loaded.diagnostics,
+      error: null,
+    }))
+    .catch((error: unknown) => ({
+      status: "error" as const,
+      file: null,
+      diagnostics: null,
+      error: formatShareError(error),
+    }));
+}
+
+function getCapability(
+  state: MediaLoadState,
+  browserReady: boolean,
+): ShareCapabilityDecision & {
+  canShareResult: boolean | null;
+  hasShare: boolean;
+  hasCanShare: boolean;
+} {
+  if (!browserReady || typeof navigator === "undefined") {
+    return {
+      ...getShareCapabilityDecision({
+        hasShare: false,
+        hasCanShare: false,
+        canShareResult: null,
+        hasFile: Boolean(state.file),
+        status: state.status,
+      }),
+      canShareResult: null,
+      hasShare: false,
+      hasCanShare: false,
+    };
+  }
+
+  const hasShare = typeof navigator.share === "function";
+  const hasCanShare = typeof navigator.canShare === "function";
+  const canShareResult =
+    hasCanShare && state.file
+      ? navigator.canShare({
+          files: [state.file],
+        })
+      : null;
+
+  return {
+    ...getShareCapabilityDecision({
+      hasShare,
+      hasCanShare,
+      canShareResult,
+      hasFile: Boolean(state.file),
+      status: state.status,
+    }),
+    canShareResult,
+    hasShare,
+    hasCanShare,
+  };
+}
+
+function useBrowserReady() {
+  return useSyncExternalStore(
+    () => () => undefined,
+    () => true,
+    () => false,
+  );
+}

@@ -1,0 +1,58 @@
+"use client";
+
+import Link from "next/link";
+
+import { AudioPreviewButton } from "@/components/audio/audio-preview-button";
+import { AudioShareButton } from "@/components/sharing/share-buttons";
+import { Card } from "@/components/ui/card";
+import { WavvArt } from "@/components/waves/wave-art";
+import { useShareableMedia } from "@/hooks/use-shareable-media";
+import { cn } from "@/lib/utils";
+import type { Wavv } from "@/lib/waves/types";
+
+type WavvCoverCardProps = {
+  wave: Wavv;
+  href?: string;
+  className?: string;
+};
+
+export function WavvCoverCard({ wave, href, className }: WavvCoverCardProps) {
+  const media = useShareableMedia({
+    audioUrl: wave.audioUrl,
+    videoUrl: wave.videoUrl,
+  });
+
+  return (
+    <Card
+      className={cn(
+        "group relative aspect-square overflow-hidden bg-[#f7f3ec]",
+        className,
+      )}
+    >
+      <WavvArt title={wave.title} imageUrl={wave.imageUrl} />
+
+      {href ? (
+        <Link
+          href={href}
+          aria-label={`Open Wavv: ${wave.title}`}
+          className="absolute inset-0 z-10 focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-[#ec4b36]"
+        />
+      ) : null}
+
+      <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/5 transition-colors group-hover:bg-black/10">
+        <AudioPreviewButton
+          id={href ? wave.id : `detail-${wave.id}`}
+          src={wave.audioUrl}
+          title={wave.title}
+          className="pointer-events-auto"
+        />
+      </div>
+
+      <AudioShareButton
+        media={media}
+        iconOnly
+        className="absolute right-3 bottom-3 z-30 h-11 w-11 bg-[#ec4b36] text-white shadow-lg ring-1 ring-black/5 hover:bg-[#d9412e] [&_svg]:-translate-x-px"
+      />
+    </Card>
+  );
+}

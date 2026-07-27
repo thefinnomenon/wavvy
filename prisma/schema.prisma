@@ -1,0 +1,442 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  REVIEWER
+  ADMIN
+}
+
+enum WavvStatus {
+  DRAFT
+  READY_FOR_REVIEW
+  APPROVED
+  PUBLISHED
+  REJECTED
+  ARCHIVED
+}
+
+enum SubmissionType {
+  FILE_UPLOAD
+  MEDIA_URL
+}
+
+enum SubmissionStatus {
+  DRAFT
+  UPLOADING
+  UPLOADED
+  IMPORT_PENDING
+  IMPORTING
+  IMPORT_FAILED
+  PROCESSING
+  PROCESSING_FAILED
+  READY_FOR_REVIEW
+  NEEDS_CHANGES
+  APPROVED
+  PUBLISHED
+  REJECTED
+  ARCHIVED
+}
+
+enum ProcessingJobType {
+  PROCESS_SUBMISSION
+  ACQUIRE_SOURCE
+  VALIDATE_SOURCE
+  INSPECT_MEDIA
+  TRIM_MEDIA
+  ENCODE_AUDIO
+  ENCODE_VIDEO
+  GENERATE_THUMBNAILS
+  TRANSCRIBE
+  GENERATE_METADATA
+  DETECT_DUPLICATES
+  IMPORT_COLLECTION
+}
+
+enum ProcessingJobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELED
+}
+
+enum AliasSource {
+  USER
+  AI
+  ADMIN
+  IMPORTED
+}
+
+enum ImportSourceType {
+  DIRECT_MEDIA_URLS
+  WEBPAGE_URLS
+  COMPILATION_VIDEO
+  SOUNDBOARD
+  YOUTUBE
+  TIKTOK
+  INSTAGRAM
+  ARCHIVE
+}
+
+enum ImportBatchStatus {
+  DRAFT
+  INSPECTING
+  DISCOVERING
+  PROCESSING
+  READY_FOR_REVIEW
+  COMPLETED
+  FAILED
+  ARCHIVED
+}
+
+enum ImportCandidateStatus {
+  DISCOVERED
+  IMPORT_PENDING
+  IMPORTING
+  IMPORT_FAILED
+  PROCESSING
+  PROCESSING_FAILED
+  READY_FOR_REVIEW
+  APPROVED
+  REJECTED
+  PUBLISHED
+  ARCHIVED
+}
+
+enum DuplicateStatus {
+  OPEN
+  MERGED
+  REJECTED
+  KEPT_SEPARATE
+  ALTERNATE
+}
+
+model User {
+  id            String   @id @default(cuid())
+  name          String
+  email         String   @unique
+  emailVerified Boolean  @default(false)
+  image         String?
+  role          UserRole @default(USER)
+  displayName   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  sessions           Session[]
+  accounts           Account[]
+  wavvs              Wavv[]               @relation("UploadedWavvs")
+  submissions        Submission[]
+  importBatches      ImportBatch[]        @relation("ImportBatchCreator")
+  resolvedDuplicates DuplicateCandidate[] @relation("DuplicateResolver")
+  analyticsEvents    AnalyticsEvent[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String
+  providerId            String
+  userId                String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String
+  description String?
+  imageKey    String?
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  wavvs               Wavv[]
+  importBatchDefaults ImportBatch[] @relation("DefaultImportCategory")
+}
+
+model Tag {
+  id             String    @id @default(cuid())
+  slug           String    @unique
+  name           String
+  normalizedName String
+  createdAt      DateTime  @default(now())
+  wavvs          WavvTag[]
+
+  @@index([normalizedName])
+}
+
+model Wavv {
+  id                   String     @id @default(cuid())
+  slug                 String     @unique
+  title                String
+  transcript           String?
+  description          String?
+  language             String     @default("und")
+  categoryId           String
+  uploaderId           String?
+  sourceName           String?
+  sourceUrl            String?
+  sourcePlatform       String?
+  speakerName          String?
+  characterName        String?
+  franchiseName        String?
+  originalSubmissionId String?    @unique
+  imageKey             String?
+  audioKey             String
+  videoKey             String?
+  durationSeconds      Float
+  contentHash          String?
+  audioFingerprint     String?
+  status               WavvStatus @default(DRAFT)
+  isFeatured           Boolean    @default(false)
+  isTrending           Boolean    @default(false)
+  publishedAt          DateTime?
+  playCount            Int        @default(0)
+  audioShareCount      Int        @default(0)
+  videoShareCount      Int        @default(0)
+  downloadCount        Int        @default(0)
+  createdAt            DateTime   @default(now())
+  updatedAt            DateTime   @updatedAt
+
+  category                 Category             @relation(fields: [categoryId], references: [id])
+  uploader                 User?                @relation("UploadedWavvs", fields: [uploaderId], references: [id])
+  originalSubmission       Submission?          @relation("SubmissionWavv", fields: [originalSubmissionId], references: [id])
+  tags                     WavvTag[]
+  searchAliases            SearchAlias[]
+  situations               WavvSituation[]
+  jobs                     ProcessingJob[]
+  sourceDuplicates         DuplicateCandidate[] @relation("SourceDuplicate")
+  possibleDuplicates       DuplicateCandidate[] @relation("PossibleDuplicate")
+  analyticsEvents          AnalyticsEvent[]
+  approvedImportCandidates ImportCandidate[]    @relation("ApprovedImportWavv")
+
+  @@index([categoryId])
+  @@index([status, publishedAt])
+  @@index([isFeatured, publishedAt])
+  @@index([isTrending, publishedAt])
+  @@index([contentHash])
+  @@index([sourceUrl])
+}
+
+model WavvTag {
+  wavvId String
+  tagId  String
+
+  wavv Wavv @relation(fields: [wavvId], references: [id], onDelete: Cascade)
+  tag  Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([wavvId, tagId])
+}
+
+model SearchAlias {
+  id               String      @id @default(cuid())
+  phrase           String
+  normalizedPhrase String
+  source           AliasSource @default(USER)
+  wavvId           String
+  createdAt        DateTime    @default(now())
+
+  wavv Wavv @relation(fields: [wavvId], references: [id], onDelete: Cascade)
+
+  @@index([normalizedPhrase])
+  @@index([wavvId])
+}
+
+model WavvSituation {
+  id             String      @id @default(cuid())
+  text           String
+  normalizedText String
+  source         AliasSource @default(USER)
+  wavvId         String
+  createdAt      DateTime    @default(now())
+
+  wavv Wavv @relation(fields: [wavvId], references: [id], onDelete: Cascade)
+
+  @@index([normalizedText])
+  @@index([wavvId])
+}
+
+model Submission {
+  id                   String           @id @default(cuid())
+  userId               String
+  type                 SubmissionType
+  sourceUrl            String?
+  originalObjectKey    String?
+  detectedProvider     String?
+  inspectionResult     Json?
+  startSeconds         Float?
+  endSeconds           Float?
+  submittedTitle       String?
+  submittedTranscript  String?
+  submittedDescription String?
+  submittedLanguage    String?
+  submittedTags        String[]         @default([])
+  status               SubmissionStatus @default(DRAFT)
+  errorCode            String?
+  errorMessage         String?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  user User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wavv Wavv?           @relation("SubmissionWavv")
+  jobs ProcessingJob[]
+
+  @@index([userId, status])
+  @@index([sourceUrl])
+}
+
+model ProcessingJob {
+  id            String              @id @default(cuid())
+  type          ProcessingJobType
+  status        ProcessingJobStatus @default(QUEUED)
+  submissionId  String?
+  wavvId        String?
+  importBatchId String?
+  input         Json
+  output        Json?
+  attemptCount  Int                 @default(0)
+  startedAt     DateTime?
+  completedAt   DateTime?
+  errorMessage  String?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  submission  Submission?  @relation(fields: [submissionId], references: [id], onDelete: SetNull)
+  wavv        Wavv?        @relation(fields: [wavvId], references: [id], onDelete: SetNull)
+  importBatch ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([submissionId])
+  @@index([wavvId])
+  @@index([importBatchId])
+}
+
+model ImportBatch {
+  id                String            @id @default(cuid())
+  name              String
+  sourceType        ImportSourceType
+  sourceUrl         String?
+  originalObjectKey String?
+  defaultLanguage   String?
+  defaultCategoryId String?
+  defaultTags       String[]          @default([])
+  status            ImportBatchStatus @default(DRAFT)
+  candidateCount    Int               @default(0)
+  approvedCount     Int               @default(0)
+  rejectedCount     Int               @default(0)
+  createdById       String
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  createdBy       User              @relation("ImportBatchCreator", fields: [createdById], references: [id])
+  defaultCategory Category?         @relation("DefaultImportCategory", fields: [defaultCategoryId], references: [id])
+  candidates      ImportCandidate[]
+  jobs            ProcessingJob[]
+
+  @@index([status, createdAt])
+  @@index([createdById])
+}
+
+model ImportCandidate {
+  id                 String                @id @default(cuid())
+  importBatchId      String
+  title              String?
+  sourceUrl          String?
+  sourceStartSeconds Float?
+  sourceEndSeconds   Float?
+  originalObjectKey  String?
+  processedAudioKey  String?
+  processedVideoKey  String?
+  thumbnailKey       String?
+  generatedMetadata  Json?
+  transcript         String?
+  status             ImportCandidateStatus @default(DISCOVERED)
+  approvedWavvId     String?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+
+  importBatch  ImportBatch @relation(fields: [importBatchId], references: [id], onDelete: Cascade)
+  approvedWavv Wavv?       @relation("ApprovedImportWavv", fields: [approvedWavvId], references: [id])
+
+  @@index([importBatchId, status])
+  @@index([approvedWavvId])
+}
+
+model DuplicateCandidate {
+  id                      String          @id @default(cuid())
+  sourceWavvId            String
+  possibleDuplicateWavvId String
+  reason                  String
+  score                   Float
+  status                  DuplicateStatus @default(OPEN)
+  createdAt               DateTime        @default(now())
+  resolvedAt              DateTime?
+  resolvedById            String?
+
+  sourceWavv            Wavv  @relation("SourceDuplicate", fields: [sourceWavvId], references: [id], onDelete: Cascade)
+  possibleDuplicateWavv Wavv  @relation("PossibleDuplicate", fields: [possibleDuplicateWavvId], references: [id], onDelete: Cascade)
+  resolvedBy            User? @relation("DuplicateResolver", fields: [resolvedById], references: [id])
+
+  @@unique([sourceWavvId, possibleDuplicateWavvId, reason])
+  @@index([status, score])
+}
+
+model AnalyticsEvent {
+  id        String   @id @default(cuid())
+  name      String
+  userId    String?
+  wavvId    String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  wavv Wavv? @relation(fields: [wavvId], references: [id], onDelete: SetNull)
+
+  @@index([name, createdAt])
+  @@index([wavvId, name])
+  @@index([userId, createdAt])
+}

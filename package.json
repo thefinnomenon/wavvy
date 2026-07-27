@@ -1,0 +1,82 @@
+{
+  "name": "wavvy",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier . --write",
+    "format:check": "prettier . --check",
+    "typecheck": "tsc -p tsconfig.typecheck.json --noEmit",
+    "test": "vitest run",
+    "test:downloads:live": "WAVVY_RUN_LIVE_DOWNLOAD_TESTS=1 vitest run test/media-downloader.live.test.ts --testTimeout=300000",
+    "test:watch": "vitest",
+    "prepare": "husky",
+    "worker": "tsx server/worker/cli.ts",
+    "worker:next": "npm run worker -- --next",
+    "worker:loop": "npm run worker -- --loop",
+    "docker:worker:build": "docker build -t wavvy-worker .",
+    "docker:worker:next": "docker compose -f compose.worker.yml run --rm worker",
+    "db:start": "brew services start postgresql@14",
+    "db:create": "createdb -h localhost -p 5432 wavvy 2>/dev/null || true",
+    "db:reset": "prisma migrate reset",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate dev",
+    "prisma:seed": "prisma db seed",
+    "prisma:studio": "prisma studio"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1088.0",
+    "@aws-sdk/s3-request-presigner": "^3.1088.0",
+    "@better-auth/prisma-adapter": "^1.6.23",
+    "@diceui/tags-input": "^0.7.2",
+    "@prisma/client": "^6.12.0",
+    "@radix-ui/react-slot": "^1.2.3",
+    "better-auth": "^1.6.23",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "google-auth-library": "^10.9.1",
+    "lucide-react": "^0.468.0",
+    "next": "^16.2.10",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-range": "^1.10.0",
+    "sonner": "^2.0.7",
+    "tailwind-merge": "^2.6.0",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.2",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@types/node": "^22.10.2",
+    "@types/react": "^19.0.2",
+    "@types/react-dom": "^19.0.2",
+    "eslint": "^9.17.0",
+    "eslint-config-next": "^16.2.10",
+    "husky": "^9.1.7",
+    "lint-staged": "^15.2.11",
+    "prettier": "^3.4.2",
+    "prettier-plugin-tailwindcss": "^0.6.9",
+    "prisma": "^6.12.0",
+    "tailwindcss": "^4.3.2",
+    "tsx": "^4.23.1",
+    "typescript": "^5.7.2",
+    "vite": "^8.1.5",
+    "vitest": "^4.1.10"
+  },
+  "lint-staged": {
+    "*.{ts,tsx}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{json,css,md,yml,yaml}": [
+      "prettier --write"
+    ]
+  }
+}

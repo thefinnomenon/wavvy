@@ -1,0 +1,12 @@
+.git
+.next
+.local
+.env
+.env.*
+!.env.example
+node_modules
+npm-debug.log*
+Dockerfile
+compose.worker.yml
+tsconfig.tsbuildinfo
+tsconfig.typecheck.tsbuildinfo

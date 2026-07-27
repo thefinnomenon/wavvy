@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --background: 255 255 255;
+  --foreground: 30 28 25;
+  --card: 255 255 255;
+  --card-foreground: 30 28 25;
+  --primary: 236 75 54;
+  --primary-foreground: 255 255 255;
+  --secondary: 19 172 135;
+  --secondary-foreground: 8 56 47;
+  --muted: 244 241 235;
+  --muted-foreground: 99 92 84;
+  --border: 226 219 208;
+  --ring: 236 75 54;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --background: 13 13 13;
+    --foreground: 250 250 248;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: rgb(var(--background));
+}
+
+body {
+  min-height: 100vh;
+  background: rgb(var(--background));
+  color: rgb(var(--foreground));
+  font-family:
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+::selection {
+  background: rgba(236, 75, 54, 0.24);
+}
