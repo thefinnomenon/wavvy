@@ -40,7 +40,11 @@ ENV NODE_ENV=production
 ENV WAVVY_WORKER=1
 ENV NPM_CONFIG_UPDATE_NOTIFIER=false
 
-RUN apk add --no-cache ca-certificates ffmpeg openssl yt-dlp
+RUN apk add --no-cache ca-certificates ffmpeg openssl python3 py3-pip \
+  && python3 -m venv /opt/yt-dlp \
+  && /opt/yt-dlp/bin/pip install --no-cache-dir --upgrade pip \
+  && /opt/yt-dlp/bin/pip install --no-cache-dir --pre "yt-dlp[default,curl-cffi]" \
+  && ln -s /opt/yt-dlp/bin/yt-dlp /usr/local/bin/yt-dlp
 
 WORKDIR /app
 

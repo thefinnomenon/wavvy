@@ -29,6 +29,13 @@ export const supportedYtDlpProviders = [
 
 const ytdlpProviders = new Set<MediaProvider>(supportedYtDlpProviders);
 const maxDownloadHeight = 720;
+const ytdlpProviderEnvPrefix = {
+  youtube: "YOUTUBE",
+  tiktok: "TIKTOK",
+  facebook: "FACEBOOK",
+  twitter: "X",
+  instagram: "INSTAGRAM",
+} as const satisfies Record<(typeof supportedYtDlpProviders)[number], string>;
 export const mobilePlayableFormat =
   `bv*[ext=mp4][vcodec^=avc1][height<=${maxDownloadHeight}]+ba[ext=m4a]/` +
   `b[ext=mp4][vcodec^=avc1][height<=${maxDownloadHeight}]/` +
@@ -109,7 +116,10 @@ async function downloadWithYtDlp(input: {
 
   await mkdir(outputDir, { recursive: true });
 
-  const result = await runYtDlp(binary, buildYtDlpArgs(input.url, outputDir));
+  const result = await runYtDlp(
+    binary,
+    buildYtDlpArgs(input.url, outputDir, input.provider),
+  );
   const downloadedPath = result.stdout
     .split("\n")
     .map((line) => line.trim())
@@ -141,10 +151,16 @@ async function downloadWithYtDlp(input: {
   };
 }
 
-export function buildYtDlpArgs(url: string, outputDir: string) {
-  return [
+export function buildYtDlpArgs(
+  url: string,
+  outputDir: string,
+  provider: MediaProvider = detectMediaProvider(url),
+) {
+  const args = [
     "--no-playlist",
     "--no-part",
+    "--no-progress",
+    "--no-call-home",
     "--restrict-filenames",
     "--merge-output-format",
     "mp4",
@@ -154,6 +170,14 @@ export function buildYtDlpArgs(url: string, outputDir: string) {
     mobilePlayableFormat,
     "--js-runtimes",
     "node",
+    "--retries",
+    "3",
+    "--fragment-retries",
+    "3",
+    "--retry-sleep",
+    "exp=1:8",
+    "--socket-timeout",
+    "30",
     "--paths",
     outputDir,
     "--output",
@@ -162,8 +186,29 @@ export function buildYtDlpArgs(url: string, outputDir: string) {
     "before_dl:%(title)s",
     "--print",
     "after_move:%(filepath)s",
-    url,
   ];
+
+  const cookiePath = getYtDlpCookiePath(provider);
+
+  if (cookiePath) {
+    args.push("--cookies", cookiePath);
+  }
+
+  const proxy = process.env.YTDLP_PROXY;
+
+  if (proxy) {
+    args.push("--proxy", proxy);
+  }
+
+  const userAgent = process.env.YTDLP_USER_AGENT;
+
+  if (userAgent) {
+    args.push("--user-agent", userAgent);
+  }
+
+  args.push(url);
+
+  return args;
 }
 
 async function findYtDlpBinary() {
@@ -234,6 +279,26 @@ function runYtDlp(binary: string, args: string[]) {
 }
 
 function formatYtDlpFailure(output: string) {
+  if (isYtDlpAuthFailure(output)) {
+    return [
+      "yt-dlp download failed because the provider blocked anonymous automated access.",
+      "Add a provider cookies file with YTDLP_<PROVIDER>_COOKIES_PATH, or upload the source file directly.",
+      compactYtDlpOutput(output),
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
+
+  if (/Unsupported URL|No suitable extractor/i.test(output)) {
+    return `yt-dlp does not support this URL. ${compactYtDlpOutput(output)}`;
+  }
+
+  return compactYtDlpOutput(output)
+    ? `yt-dlp download failed: ${compactYtDlpOutput(output)}`
+    : "yt-dlp download failed.";
+}
+
+function compactYtDlpOutput(output: string) {
   const compact = output
     .split("\n")
     .map((line) => line.trim())
@@ -241,9 +306,36 @@ function formatYtDlpFailure(output: string) {
     .slice(-6)
     .join(" ");
 
-  return compact
-    ? `yt-dlp download failed: ${compact}`
-    : "yt-dlp download failed.";
+  return compact;
+}
+
+function isYtDlpAuthFailure(output: string) {
+  return [
+    /sign in/i,
+    /login/i,
+    /cookies/i,
+    /captcha/i,
+    /bot/i,
+    /confirm you.?re not a bot/i,
+    /authentication/i,
+    /private video/i,
+  ].some((pattern) => pattern.test(output));
+}
+
+function getYtDlpCookiePath(provider: MediaProvider) {
+  if (!ytdlpProviders.has(provider)) {
+    return process.env.YTDLP_COOKIES_PATH;
+  }
+
+  const prefix =
+    ytdlpProviderEnvPrefix[
+      provider as (typeof supportedYtDlpProviders)[number]
+    ];
+
+  return (
+    process.env[`YTDLP_${prefix}_COOKIES_PATH`] ??
+    process.env.YTDLP_COOKIES_PATH
+  );
 }
 
 function filenameFromUrl(url: string, contentType?: string) {

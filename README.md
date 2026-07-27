@@ -38,9 +38,10 @@ Local development uses the Homebrew Postgres service on `localhost:5432` with
 the connection string already present in `.env.example`.
 
 Platform media downloads use `yt-dlp` in local development. Install it with
-`brew install yt-dlp` or set `YTDLP_PATH` to the binary path. These imports only
-attempt public media downloads; they do not use browser cookies or bypass login
-walls, CAPTCHAs, or other access controls.
+`brew install yt-dlp` or set `YTDLP_PATH` to the binary path. For provider URLs
+that trigger login or bot checks, export Netscape-format cookies and set the
+provider-specific `YTDLP_*_COOKIES_PATH` variables. See
+[`docs/provider-cookies.md`](docs/provider-cookies.md).
 
 Downloader coverage is split into fast deterministic tests and live integration
 tests. `npm run test` uses a fake `yt-dlp` executable to verify every supported
@@ -82,7 +83,9 @@ npm run docker:worker:next
 ```
 
 The Docker image includes Node, `yt-dlp`, `ffmpeg`, a bundled worker entrypoint,
-and the Prisma runtime. It does not include the Next.js web dependency tree.
+and the Prisma runtime. The image installs `yt-dlp` from PyPI pre-releases with
+the default extras and `curl-cffi` so platform fixes can land faster than Alpine
+package updates. It does not include the Next.js web dependency tree.
 `compose.worker.yml` mounts `.local` and defaults `DATABASE_URL` to
 `postgresql://finn@host.docker.internal:5432/wavvy?schema=public`. If your local
 Postgres setup needs a different container-visible connection string, set
@@ -103,6 +106,8 @@ variables are configured, it also executes the Cloud Run Job with
 - `CLOUD_RUN_PROCESSING_TASK_TIMEOUT` (optional, for example `900s`)
 - `GOOGLE_CLOUD_SERVICE_ACCOUNT_JSON` when not running with Google Application
   Default Credentials
+- Optional `YTDLP_*_COOKIES_PATH` variables for provider cookie files mounted
+  from Google Secret Manager
 
 Create or update the Cloud Run Job from the worker image:
 
@@ -116,6 +121,11 @@ gcloud run jobs create wavvy-process-submission \
   --set-env-vars R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
   --set-secrets R2_SECRET_ACCESS_KEY=R2_SECRET_ACCESS_KEY:latest
 ```
+
+When provider imports need cookies, create Secret Manager secrets from exported
+cookie files, mount them into the Cloud Run Job, and set the matching
+`YTDLP_*_COOKIES_PATH` variables. See
+[`docs/provider-cookies.md`](docs/provider-cookies.md).
 
 The service account used by the web app to trigger executions needs permission
 to run the job with overrides. Google documents the REST execution endpoint as

@@ -152,10 +152,9 @@ export async function POST(request: Request) {
         provider,
         sourceUrl: sourceUrl.href,
         sourcePreviewId: sourcePreview?.id,
-        acquisition:
-          sourcePreview?.objectKey
-            ? "Worker reuses the temporary preview source object."
-            : "Worker downloads public media without browser cookies or access-control bypass.",
+        acquisition: sourcePreview?.objectKey
+          ? "Worker reuses the temporary preview source object."
+          : "Worker downloads provider media with configured yt-dlp settings.",
         thumbnailSeconds: parsed.data.thumbnailSeconds,
         thumbnailCrop: crop,
       },

@@ -38,6 +38,10 @@ describe("source media downloader", () => {
   let fakeYtDlpLogPath = "";
   let previousYtDlpPath: string | undefined;
   let previousFakeLogPath: string | undefined;
+  let previousYoutubeCookiesPath: string | undefined;
+  let previousGenericCookiesPath: string | undefined;
+  let previousProxy: string | undefined;
+  let previousUserAgent: string | undefined;
 
   beforeAll(async () => {
     tempDir = await mkdtemp(path.join(os.tmpdir(), "wavvy-ytdlp-test-"));
@@ -45,6 +49,10 @@ describe("source media downloader", () => {
     fakeYtDlpLogPath = path.join(tempDir, "yt-dlp-args.jsonl");
     previousYtDlpPath = process.env.YTDLP_PATH;
     previousFakeLogPath = process.env.WAVVY_FAKE_YTDLP_LOG;
+    previousYoutubeCookiesPath = process.env.YTDLP_YOUTUBE_COOKIES_PATH;
+    previousGenericCookiesPath = process.env.YTDLP_COOKIES_PATH;
+    previousProxy = process.env.YTDLP_PROXY;
+    previousUserAgent = process.env.YTDLP_USER_AGENT;
 
     await writeFile(
       fakeYtDlpPath,
@@ -84,6 +92,11 @@ describe("source media downloader", () => {
       process.env.WAVVY_FAKE_YTDLP_LOG = previousFakeLogPath;
     }
 
+    restoreEnv("YTDLP_YOUTUBE_COOKIES_PATH", previousYoutubeCookiesPath);
+    restoreEnv("YTDLP_COOKIES_PATH", previousGenericCookiesPath);
+    restoreEnv("YTDLP_PROXY", previousProxy);
+    restoreEnv("YTDLP_USER_AGENT", previousUserAgent);
+
     await rm(tempDir, { force: true, recursive: true });
     await rm(path.join(process.cwd(), ".local", "imports", "test-ytdlp"), {
       force: true,
@@ -98,8 +111,37 @@ describe("source media downloader", () => {
     expect(args).toContain("--remux-video");
     expect(args).toContain("--format");
     expect(args).toContain(mobilePlayableFormat);
+    expect(args).toContain("--js-runtimes");
+    expect(args).toContain("node");
+    expect(args).toContain("--retries");
+    expect(args).toContain("--fragment-retries");
+    expect(args).toContain("--socket-timeout");
     expect(mobilePlayableFormat).toContain("vcodec^=avc1");
     expect(mobilePlayableFormat).toContain("height<=720");
+  });
+
+  it("adds provider cookies and optional network controls to yt-dlp", () => {
+    process.env.YTDLP_YOUTUBE_COOKIES_PATH = "/secrets/youtube-cookies.txt";
+    process.env.YTDLP_COOKIES_PATH = "/secrets/generic-cookies.txt";
+    process.env.YTDLP_PROXY = "http://proxy.example:8080";
+    process.env.YTDLP_USER_AGENT = "WavvyDownloader/1.0";
+
+    const youtubeArgs = buildYtDlpArgs(
+      "https://www.youtube.com/watch?v=test",
+      "/tmp",
+    );
+    const instagramArgs = buildYtDlpArgs(
+      "https://www.instagram.com/reel/ABC123/",
+      "/tmp",
+    );
+
+    expect(youtubeArgs).toContain("--cookies");
+    expect(youtubeArgs).toContain("/secrets/youtube-cookies.txt");
+    expect(youtubeArgs).toContain("--proxy");
+    expect(youtubeArgs).toContain("http://proxy.example:8080");
+    expect(youtubeArgs).toContain("--user-agent");
+    expect(youtubeArgs).toContain("WavvyDownloader/1.0");
+    expect(instagramArgs).toContain("/secrets/generic-cookies.txt");
   });
 
   it.each(supportedYtDlpProviders)(
@@ -136,3 +178,12 @@ describe("source media downloader", () => {
     },
   );
 });
+
+function restoreEnv(key: string, value: string | undefined) {
+  if (value === undefined) {
+    delete process.env[key];
+    return;
+  }
+
+  process.env[key] = value;
+}
