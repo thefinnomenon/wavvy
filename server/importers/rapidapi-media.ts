@@ -4,7 +4,8 @@ import type { Prisma } from "@prisma/client";
 import type { MediaProvider } from "@/lib/media/source-adapters";
 
 const defaultTimeoutMs = 45_000;
-const socialMediaDownloaderHost = "social-media-video-downloader.p.rapidapi.com";
+const socialMediaDownloaderHost =
+  "social-media-video-downloader.p.rapidapi.com";
 const youtubeMediaDownloaderHost = "youtube-media-downloader.p.rapidapi.com";
 const instagramDownloaderHost =
   "instagram-downloader-download-instagram-stories-videos4.p.rapidapi.com";
@@ -37,12 +38,24 @@ export async function resolveRapidApiMedia(input: {
   provider: MediaProvider;
   url: string;
 }): Promise<RapidApiResolvedMedia> {
+  for await (const resolved of resolveRapidApiMediaCandidates(input)) {
+    return resolved;
+  }
+
+  throw new Error("RapidAPI media resolution failed.");
+}
+
+export async function* resolveRapidApiMediaCandidates(input: {
+  provider: MediaProvider;
+  url: string;
+}): AsyncGenerator<RapidApiResolvedMedia> {
   if (!canResolveWithRapidApi(input.provider)) {
     throw new Error(`RapidAPI is not configured for ${input.provider}.`);
   }
 
   const requests = buildRapidApiRequests(input.provider, input.url);
   const errors: string[] = [];
+  let hasCandidate = false;
 
   for (const request of requests) {
     try {
@@ -59,7 +72,9 @@ export async function resolveRapidApiMedia(input: {
         bestString(payload, ["mimeType", "mime_type", "contentType"]) ??
         contentTypeForUrl(mediaUrl);
 
-      return {
+      hasCandidate = true;
+
+      yield {
         provider: input.provider,
         originalUrl: input.url,
         mediaUrl,
@@ -86,7 +101,9 @@ export async function resolveRapidApiMedia(input: {
     }
   }
 
-  throw new Error(errors.join(" ") || "RapidAPI media resolution failed.");
+  if (!hasCandidate) {
+    throw new Error(errors.join(" ") || "RapidAPI media resolution failed.");
+  }
 }
 
 export function rapidApiMetadata(input: RapidApiResolvedMedia) {
@@ -157,12 +174,9 @@ function buildRapidApiRequest(input: {
 }) {
   const providerEnv = providerEnvName(input.provider);
   const envPrefix = input.envPrefix ?? `RAPIDAPI_${providerEnv}_DOWNLOADER`;
-  const host =
-    process.env[`${envPrefix}_HOST`] ?? input.profile.host;
-  const baseUrl =
-    process.env[`${envPrefix}_BASE_URL`] ?? `https://${host}`;
-  const method =
-    process.env[`${envPrefix}_METHOD`] ?? input.profile.method;
+  const host = process.env[`${envPrefix}_HOST`] ?? input.profile.host;
+  const baseUrl = process.env[`${envPrefix}_BASE_URL`] ?? `https://${host}`;
+  const method = process.env[`${envPrefix}_METHOD`] ?? input.profile.method;
   const endpoint =
     process.env[`${envPrefix}_ENDPOINT`] ?? input.profile.endpoint;
   const url = new URL(endpoint, baseUrl);

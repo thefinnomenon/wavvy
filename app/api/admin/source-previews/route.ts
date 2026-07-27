@@ -15,7 +15,7 @@ import { downloadSourceMedia } from "@/server/importers/media-downloader";
 import {
   canResolveWithRapidApi,
   rapidApiMetadata,
-  resolveRapidApiMedia,
+  resolveRapidApiMediaCandidates,
 } from "@/server/importers/rapidapi-media";
 import { getAdminActorForRequest } from "@/server/services/admin-access";
 import { storeLocalDownloadedMedia } from "@/server/uploads/local-upload-storage";
@@ -111,33 +111,39 @@ async function acquirePreviewSource(input: {
     });
   }
 
-  const resolved = await resolveRapidApiMedia({
+  const errors: string[] = [];
+
+  for await (const resolved of resolveRapidApiMediaCandidates({
     provider: input.provider,
     url: input.sourceUrl,
-  });
-  const response = await fetch(resolved.mediaUrl);
+  })) {
+    const response = await fetch(resolved.mediaUrl);
 
-  if (!response.ok) {
-    throw new Error(
-      `RapidAPI media URL download failed: HTTP ${response.status}.`,
-    );
+    if (!response.ok) {
+      errors.push(
+        `${resolved.host}${resolved.endpoint} media URL download failed: HTTP ${response.status}.`,
+      );
+      continue;
+    }
+
+    return storePreviewBody({
+      previewId: input.previewId,
+      filename: resolved.filename,
+      contentType:
+        response.headers.get("content-type") ??
+        resolved.contentType ??
+        contentTypeFor(resolved.filename),
+      body: Buffer.from(await response.arrayBuffer()),
+      title: resolved.title,
+      sizeBytes:
+        resolved.sizeBytes ??
+        (Number(response.headers.get("content-length")) || undefined),
+      durationSeconds: resolved.durationSeconds,
+      metadata: rapidApiMetadata(resolved),
+    });
   }
 
-  return storePreviewBody({
-    previewId: input.previewId,
-    filename: resolved.filename,
-    contentType:
-      response.headers.get("content-type") ??
-      resolved.contentType ??
-      contentTypeFor(resolved.filename),
-    body: Buffer.from(await response.arrayBuffer()),
-    title: resolved.title,
-    sizeBytes:
-      resolved.sizeBytes ??
-      (Number(response.headers.get("content-length")) || undefined),
-    durationSeconds: resolved.durationSeconds,
-    metadata: rapidApiMetadata(resolved),
-  });
+  throw new Error(errors.join(" ") || "RapidAPI media URL download failed.");
 }
 
 async function storePreviewBody(input: {
