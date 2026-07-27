@@ -811,7 +811,7 @@ async function pollSourcePreview(
   previewId: string,
   isCancelled: () => boolean,
 ) {
-  const timeoutAt = Date.now() + 2 * 60 * 1000;
+  const timeoutAt = Date.now() + 10 * 60 * 1000;
 
   while (!isCancelled()) {
     const response = await fetch(`/api/admin/source-previews/${previewId}`);

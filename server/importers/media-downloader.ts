@@ -152,6 +152,8 @@ export function buildYtDlpArgs(url: string, outputDir: string) {
     "mp4",
     "--format",
     mobilePlayableFormat,
+    "--js-runtimes",
+    "node",
     "--paths",
     outputDir,
     "--output",
