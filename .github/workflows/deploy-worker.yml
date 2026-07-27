@@ -4,6 +4,15 @@ on:
   push:
     branches:
       - main
+    paths:
+      - ".github/workflows/deploy-worker.yml"
+      - "Dockerfile"
+      - "compose.worker.yml"
+      - "lib/**"
+      - "package-lock.json"
+      - "package.json"
+      - "prisma/**"
+      - "server/**"
   workflow_dispatch:
 
 concurrency:
