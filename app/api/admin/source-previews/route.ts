@@ -117,7 +117,10 @@ async function acquirePreviewSource(input: {
     provider: input.provider,
     url: input.sourceUrl,
   })) {
-    const response = await fetch(resolved.mediaUrl);
+    const response = await fetchResolvedMedia(resolved.mediaUrl, {
+      provider: input.provider,
+      sourceUrl: input.sourceUrl,
+    });
 
     if (!response.ok) {
       errors.push(
@@ -144,6 +147,27 @@ async function acquirePreviewSource(input: {
   }
 
   throw new Error(errors.join(" ") || "RapidAPI media URL download failed.");
+}
+
+async function fetchResolvedMedia(
+  mediaUrl: string,
+  input: { provider: MediaProvider; sourceUrl: string },
+) {
+  if (input.provider !== "youtube") {
+    return fetch(mediaUrl);
+  }
+
+  return fetch(mediaUrl, {
+    headers: {
+      accept: "video/mp4,video/webm,video/*;q=0.9,*/*;q=0.8",
+      "accept-language": "en-US,en;q=0.9",
+      range: "bytes=0-",
+      referer: youtubeRefererFor(input.sourceUrl),
+      "user-agent":
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    },
+    redirect: "follow",
+  });
 }
 
 async function storePreviewBody(input: {
@@ -216,4 +240,19 @@ function contentTypeFor(filename: string) {
   if (lower.endsWith(".mp4")) return "video/mp4";
 
   return "application/octet-stream";
+}
+
+function youtubeRefererFor(sourceUrl: string) {
+  try {
+    const url = new URL(sourceUrl);
+    const videoId = url.pathname.startsWith("/shorts/")
+      ? url.pathname.split("/").filter(Boolean)[1]
+      : url.searchParams.get("v");
+
+    return videoId
+      ? `https://www.youtube.com/watch?v=${videoId}`
+      : "https://www.youtube.com/";
+  } catch {
+    return "https://www.youtube.com/";
+  }
 }
