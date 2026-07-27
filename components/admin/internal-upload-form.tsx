@@ -18,6 +18,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type Dispatch,
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -44,6 +45,10 @@ const TRIM_STEP_SECONDS = 0.05;
 const COVER_CROP_SIZE_RATIO = 0.42;
 
 type UploadStep = "source" | "trim" | "cover" | "tags";
+type MediaDimensions = {
+  width: number;
+  height: number;
+};
 type PreviewState = {
   status: "idle" | "loading" | "error";
   message: string;
@@ -110,10 +115,10 @@ export function InternalUploadForm() {
     : !canTrimSource
       ? "tags"
       : !isTrimConfirmed
-      ? "trim"
-      : sourceIsVideo && !isCoverConfirmed
-        ? "cover"
-        : "tags";
+        ? "trim"
+        : sourceIsVideo && !isCoverConfirmed
+          ? "cover"
+          : "tags";
   const stepTitle = {
     source: "Add source",
     trim: "Trim",
@@ -314,8 +319,7 @@ export function InternalUploadForm() {
       }),
     });
     const result = (await readJsonResponse(response)) as
-      | CompleteUploadResponse
-      | ErrorResponse;
+      CompleteUploadResponse | ErrorResponse;
 
     if (!response.ok || !("jobCount" in result)) {
       throw new Error(
@@ -348,11 +352,11 @@ export function InternalUploadForm() {
       onSubmit={handleSubmit}
       className="grid content-start gap-5"
     >
-      <section className="grid content-start gap-4 rounded-[8px] border border-border bg-card p-5 text-card-foreground">
+      <section className="border-border bg-card text-card-foreground grid content-start gap-4 rounded-[8px] border p-5">
         <div className="flex min-h-11 items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <StepIcon size={18} className="text-[#ec4b36]" />
-            <h2 className="text-xl font-black text-card-foreground">
+            <h2 className="text-card-foreground text-xl font-black">
               {stepTitle}
             </h2>
           </div>
@@ -385,7 +389,7 @@ export function InternalUploadForm() {
           }
         >
           <label className="grid gap-2">
-            <span className="text-sm font-black text-muted-foreground">
+            <span className="text-muted-foreground text-sm font-black">
               Audio or video file
             </span>
             <Input
@@ -427,13 +431,13 @@ export function InternalUploadForm() {
           <div className="grid gap-2">
             <label
               htmlFor="sourceUrl"
-              className="text-sm font-black text-muted-foreground"
+              className="text-muted-foreground text-sm font-black"
             >
               Video link
             </label>
             <div className="relative">
               <Link2
-                className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted-foreground"
+                className="text-muted-foreground pointer-events-none absolute top-1/2 left-4 -translate-y-1/2"
                 size={18}
               />
               <Input
@@ -521,7 +525,7 @@ export function InternalUploadForm() {
                   <>
                     <div className="grid gap-1">
                       <TagsInputLabel>Tags</TagsInputLabel>
-                      <p className="text-sm font-semibold text-muted-foreground">
+                      <p className="text-muted-foreground text-sm font-semibold">
                         Tags help people find your Wavv. Separate with commas to
                         add multiple tags.
                       </p>
@@ -634,12 +638,12 @@ function MediaPreview({
       previewState.code === "PREVIEW_UNAVAILABLE" && previewState.message;
 
     return (
-      <div className="grid min-h-48 content-center gap-3 rounded-[8px] border border-dashed border-border bg-muted p-5 text-center">
-        <p className="text-sm font-bold text-muted-foreground">
+      <div className="border-border bg-muted grid min-h-48 content-center gap-3 rounded-[8px] border border-dashed p-5 text-center">
+        <p className="text-muted-foreground text-sm font-bold">
           {previewUnavailable ? "Ready to submit" : "Preview"}
         </p>
         {previewUnavailable ? (
-          <p className="mx-auto max-w-xl text-sm font-semibold text-muted-foreground">
+          <p className="text-muted-foreground mx-auto max-w-xl text-sm font-semibold">
             {previewState.message}
           </p>
         ) : needsLinkedPreview ? (
@@ -744,8 +748,9 @@ function LinkedPreviewLoader({
             throw new Error("Preview could not be started.");
           }
 
-          const readyPreview = await pollSourcePreview(result.previewId, () =>
-            isCancelled,
+          const readyPreview = await pollSourcePreview(
+            result.previewId,
+            () => isCancelled,
           );
 
           if (isCancelled) {
@@ -793,13 +798,13 @@ function LinkedPreviewLoader({
 
   return (
     <div className="grid justify-items-center gap-2">
-      <div className="h-10 w-10 animate-spin rounded-full border-4 border-border border-t-primary" />
+      <div className="border-border border-t-primary h-10 w-10 animate-spin rounded-full border-4" />
       {previewState.message ? (
         <p
           className={
             previewState.status === "error"
               ? "max-w-xl text-sm font-semibold text-[#b12d22]"
-              : "max-w-xl text-sm font-semibold text-muted-foreground"
+              : "text-muted-foreground max-w-xl text-sm font-semibold"
           }
         >
           {previewState.message}
@@ -818,9 +823,7 @@ async function pollSourcePreview(
   while (!isCancelled()) {
     const response = await fetch(`/api/admin/source-previews/${previewId}`);
     const result = (await readJsonResponse(response)) as
-      | LinkedPreview
-      | SourcePreviewPending
-      | ErrorResponse;
+      LinkedPreview | SourcePreviewPending | ErrorResponse;
 
     if (!response.ok) {
       throw new Error(
@@ -839,7 +842,9 @@ async function pollSourcePreview(
     }
 
     if (Date.now() > timeoutAt) {
-      throw new Error("Preview processing is still running. Try again shortly.");
+      throw new Error(
+        "Preview processing is still running. Try again shortly.",
+      );
     }
 
     await new Promise((resolve) => setTimeout(resolve, 1500));
@@ -899,6 +904,8 @@ function MediaScrubber({
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
   const [isPlayingSelection, setIsPlayingSelection] = useState(false);
+  const [mediaDimensions, setMediaDimensions] =
+    useState<MediaDimensions | null>(null);
   const start = clampNumber(Number(startSeconds || 0), 0, duration || 0);
   const end = clampNumber(
     Number(endSeconds || Math.min(duration || 0, MAX_TRIM_SECONDS)),
@@ -912,6 +919,7 @@ function MediaScrubber({
   const cropAreaRef = useRef<HTMLDivElement | null>(null);
   const cropBoxRef = useRef<HTMLDivElement | null>(null);
   const isCompactCoverPreview = isCoverConfirmed && isVideo;
+  const mediaFrameStyle = getMediaFrameStyle(mediaDimensions);
 
   const syncLoadedMetadata = useCallback(() => {
     const media = mediaRef.current;
@@ -922,6 +930,18 @@ function MediaScrubber({
     }
 
     setDuration(nextDuration);
+
+    if (
+      media instanceof HTMLVideoElement &&
+      media.videoWidth > 0 &&
+      media.videoHeight > 0
+    ) {
+      setMediaDimensions({
+        width: media.videoWidth,
+        height: media.videoHeight,
+      });
+    }
+
     setStartSeconds((value) => value || "0");
     setEndSeconds((value) =>
       value ? value : formatSeconds(Math.min(nextDuration, MAX_TRIM_SECONDS)),
@@ -1311,15 +1331,16 @@ function MediaScrubber({
       className={
         isCompactCoverPreview
           ? "relative w-full overflow-visible"
-          : "relative overflow-hidden rounded-[8px] border border-border bg-card"
+          : "border-border bg-card relative overflow-hidden rounded-[8px] border"
       }
     >
       <div
         className={
           isCompactCoverPreview
-            ? "relative mx-auto aspect-square w-full max-w-80 overflow-hidden rounded-[8px] border border-border bg-black"
-            : "relative overflow-hidden bg-[#1e1c19]"
+            ? "border-border relative mx-auto aspect-square w-full max-w-80 overflow-hidden rounded-[8px] border bg-black"
+            : "relative mx-auto overflow-hidden bg-[#1e1c19]"
         }
+        style={isCompactCoverPreview ? undefined : mediaFrameStyle}
       >
         {isVideo ? (
           <video
@@ -1327,7 +1348,7 @@ function MediaScrubber({
             className={
               isCompactCoverPreview
                 ? "pointer-events-none absolute h-px w-px opacity-0"
-                : "pointer-events-none aspect-video w-full"
+                : "pointer-events-none h-full w-full object-contain"
             }
             src={source}
             playsInline
@@ -1342,7 +1363,7 @@ function MediaScrubber({
           />
         ) : null}
         {isAudio && !isVideo ? (
-          <div className="grid aspect-video place-items-center bg-[#2f2c28]">
+          <div className="grid aspect-video w-full place-items-center bg-[#2f2c28]">
             <audio
               ref={setMediaElement}
               src={source}
@@ -1795,7 +1816,7 @@ function TrimRangeSlider({
 
   if (!duration) {
     return (
-      <div className="grid h-16 place-items-center rounded-[8px] border border-dashed border-border bg-muted text-sm font-bold text-muted-foreground">
+      <div className="border-border bg-muted text-muted-foreground grid h-16 place-items-center rounded-[8px] border border-dashed text-sm font-bold">
         Loading trim controls...
       </div>
     );
@@ -2187,4 +2208,28 @@ function formatDurationLabel(value: number) {
 
 function formatCropCoordinate(value: number) {
   return String(Math.round(clampNumber(value, 0, 1) * 1000) / 1000);
+}
+
+function getMediaFrameStyle(dimensions: MediaDimensions | null): CSSProperties {
+  if (!dimensions) {
+    return {
+      aspectRatio: "16 / 9",
+      width: "100%",
+    };
+  }
+
+  const aspectRatio = `${dimensions.width} / ${dimensions.height}`;
+
+  if (dimensions.height > dimensions.width) {
+    return {
+      aspectRatio,
+      height: "min(68vh, 42rem)",
+      maxWidth: "100%",
+    };
+  }
+
+  return {
+    aspectRatio,
+    width: "100%",
+  };
 }

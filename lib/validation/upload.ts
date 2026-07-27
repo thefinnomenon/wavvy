@@ -8,6 +8,8 @@ const acceptedAudioTypes = [
 ];
 const acceptedVideoTypes = ["video/mp4", "video/quicktime", "video/webm"];
 const acceptedExtensions = [".mp3", ".m4a", ".aac", ".mp4", ".mov", ".webm"];
+export const MAX_UPLOAD_BYTES = 250 * 1024 * 1024;
+export const MAX_UPLOAD_SIZE_MB = Math.round(MAX_UPLOAD_BYTES / 1024 / 1024);
 
 export const uploadValidationInputSchema = z.object({
   filename: z.string().min(1),
@@ -34,8 +36,8 @@ export function validateUpload(input: UploadValidationInput) {
     errors.push("Unsupported MIME type.");
   }
 
-  if (parsed.sizeBytes > 50 * 1024 * 1024) {
-    errors.push("File is larger than 50 MB.");
+  if (parsed.sizeBytes > MAX_UPLOAD_BYTES) {
+    errors.push(`File is larger than ${MAX_UPLOAD_SIZE_MB} MB.`);
   }
 
   if (parsed.durationSeconds && parsed.durationSeconds > 60 * 5) {

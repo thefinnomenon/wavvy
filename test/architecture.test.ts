@@ -7,7 +7,11 @@ import { canDownloadProvider } from "@/server/importers/media-downloader";
 import { canTransitionSubmission } from "@/lib/media/processing-state";
 import { scoreDuplicateCandidate } from "@/lib/media/duplicates";
 import { originalUploadKey, wavvDerivativeKey } from "@/lib/storage/r2-keys";
-import { validateUpload } from "@/lib/validation/upload";
+import {
+  MAX_UPLOAD_BYTES,
+  MAX_UPLOAD_SIZE_MB,
+  validateUpload,
+} from "@/lib/validation/upload";
 import { slugify } from "@/lib/validation/slug";
 import { buildCloudRunJobRunRequest } from "@/server/jobs/cloud-run-trigger";
 
@@ -55,11 +59,25 @@ describe("production architecture helpers", () => {
     ).toBe(true);
     expect(
       validateUpload({
+        filename: "portrait-phone-video.mov",
+        mimeType: "video/quicktime",
+        sizeBytes: MAX_UPLOAD_BYTES,
+      }).ok,
+    ).toBe(true);
+    expect(
+      validateUpload({
         filename: "wave.exe",
         mimeType: "application/octet-stream",
         sizeBytes: 1024,
       }).ok,
     ).toBe(false);
+    expect(
+      validateUpload({
+        filename: "too-big.mp4",
+        mimeType: "video/mp4",
+        sizeBytes: MAX_UPLOAD_BYTES + 1,
+      }).errors,
+    ).toContain(`File is larger than ${MAX_UPLOAD_SIZE_MB} MB.`);
   });
 
   it("checks processing-state transitions", () => {
