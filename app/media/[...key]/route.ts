@@ -68,10 +68,12 @@ async function serveMedia(
         },
       });
     } catch {
-      return NextResponse.json(
-        { message: "Media not found." },
-        { status: 404 },
-      );
+      if (key.startsWith("local/") || !isR2Configured()) {
+        return NextResponse.json(
+          { message: "Media not found." },
+          { status: 404 },
+        );
+      }
     }
   }
 
