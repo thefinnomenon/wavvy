@@ -90,11 +90,10 @@ async function main() {
   const samplesPerProvider = Number(
     process.env.RAPIDAPI_BENCH_SAMPLES_PER_PROVIDER,
   );
-  const enabledCandidates = config.candidates.filter(
-    (candidate) =>
-      (!candidateFilter.length
-        ? candidate.enabled !== false
-        : candidateFilter.includes(candidate.id)),
+  const enabledCandidates = config.candidates.filter((candidate) =>
+    !candidateFilter.length
+      ? candidate.enabled !== false
+      : candidateFilter.includes(candidate.id),
   );
   const samples = config.samples
     .filter((sample) => isHttpUrl(sample.url))

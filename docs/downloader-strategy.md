@@ -22,15 +22,15 @@ npm run bench:rapidapi-downloaders
 
 Current shortlist, pulled from public RapidAPI listings on 2026-07-27:
 
-| API                                | Coverage                                                   | Public pricing snapshot                                             | Notes                                                           |
-| ---------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------- |
+| API                                | Coverage                                                   | Public pricing snapshot                                             | Notes                                                                                   |
+| ---------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | Social Media Video Downloader      | YouTube, Instagram, Facebook, TikTok                       | Free, $8.80, $35.50, $106 monthly tiers                             | Current default for TikTok and Facebook. Per-platform endpoints; no X route configured. |
-| Best All In One Video Downloader   | YouTube, Instagram, TikTok, Facebook, Twitter, more        | Free, $12.99, $59.99, $199.99 monthly tiers                         | Looks like the cleanest all-in-one candidate to test first.     |
-| Popular Video Downloader           | YouTube, Instagram, Facebook, TikTok, Twitter, more        | Free 100/month, $15 2,000/day, $25 4,000/day, $50 10,000/day        | Has separate general and premium routes.                        |
-| All Video Downloader               | YouTube, TikTok, Twitter, Vimeo, Dailymotion, Reddit, more | Free, $10, $20, $50 monthly tiers                                   | Broad coverage. Test response quality and media URL stability.  |
-| All Social Media Video Downloader  | YouTube, TikTok, Instagram, Facebook, Twitter, more        | Free 100/month, $15 5,000/month, $55 40,000/month, $99 monthly tier | Endpoint shape should be confirmed in RapidAPI console.         |
-| YouTube Video Download API         | YouTube only                                               | Free, $1, $3 tiers                                                  | Disabled fallback candidate for YouTube reliability testing.    |
-| YouTube Video FAST Downloader 24/7 | YouTube only                                               | Free, $11.87, $24.76, $74.39 monthly tiers                          | Disabled fallback candidate for YouTube reliability testing.    |
+| Best All In One Video Downloader   | YouTube, Instagram, TikTok, Facebook, Twitter, more        | Free, $12.99, $59.99, $199.99 monthly tiers                         | Looks like the cleanest all-in-one candidate to test first.                             |
+| Popular Video Downloader           | YouTube, Instagram, Facebook, TikTok, Twitter, more        | Free 100/month, $15 2,000/day, $25 4,000/day, $50 10,000/day        | Has separate general and premium routes.                                                |
+| All Video Downloader               | YouTube, TikTok, Twitter, Vimeo, Dailymotion, Reddit, more | Free, $10, $20, $50 monthly tiers                                   | Broad coverage. Test response quality and media URL stability.                          |
+| All Social Media Video Downloader  | YouTube, TikTok, Instagram, Facebook, Twitter, more        | Free 100/month, $15 5,000/month, $55 40,000/month, $99 monthly tier | Endpoint shape should be confirmed in RapidAPI console.                                 |
+| YouTube Video Download API         | YouTube only                                               | Free, $1, $3 tiers                                                  | Disabled fallback candidate for YouTube reliability testing.                            |
+| YouTube Video FAST Downloader 24/7 | YouTube only                                               | Free, $11.87, $24.76, $74.39 monthly tiers                          | Disabled fallback candidate for YouTube reliability testing.                            |
 
 ## Production routing
 
@@ -38,12 +38,12 @@ The current implementation uses a split provider strategy based on live
 benchmarks. YouTube uses Video Download API / SaveNow directly instead of the
 older RapidAPI YouTube candidates:
 
-| Platform  | Primary                         | Fallback                         | Result used for decision                         |
-| --------- | ------------------------------- | -------------------------------- | ------------------------------------------------ |
-| YouTube   | Video Download API / SaveNow    | None                             | 360p merged MP4 with audio; no fallback          |
-| Instagram | Download Instagram Stories      | Social Media Video Downloader    | 10/10 server-fetchable, 1.6s average latency     |
-| TikTok    | Social Media Video Downloader   | 7scorp TikTok no-watermark API   | Primary was faster; fallback was slightly steadier |
-| Facebook  | Social Media Video Downloader   | None                             | 8/10 server-fetchable in the initial sample      |
+| Platform  | Primary                       | Fallback                       | Result used for decision                           |
+| --------- | ----------------------------- | ------------------------------ | -------------------------------------------------- |
+| YouTube   | Video Download API / SaveNow  | None                           | 360p merged MP4 with audio; no fallback            |
+| Instagram | Download Instagram Stories    | Social Media Video Downloader  | 10/10 server-fetchable, 1.6s average latency       |
+| TikTok    | Social Media Video Downloader | 7scorp TikTok no-watermark API | Primary was faster; fallback was slightly steadier |
+| Facebook  | Social Media Video Downloader | None                           | 8/10 server-fetchable in the initial sample        |
 
 SaverAPI is configured in the benchmark harness but is not a primary provider.
 It resolved 15/20 TikTok and Instagram samples and failed the YouTube smoke
