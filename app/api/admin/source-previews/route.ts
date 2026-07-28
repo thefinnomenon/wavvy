@@ -130,14 +130,24 @@ async function acquirePreviewSource(input: {
       continue;
     }
 
+    const body = Buffer.from(await response.arrayBuffer());
+    const contentType =
+      response.headers.get("content-type") ??
+      resolved.contentType ??
+      contentTypeFor(resolved.filename);
+
+    if (!isPreviewMediaBody(body, contentType)) {
+      errors.push(
+        `${resolved.host}${resolved.endpoint} media URL returned a non-media body.`,
+      );
+      continue;
+    }
+
     return storePreviewBody({
       previewId: input.previewId,
       filename: resolved.filename,
-      contentType:
-        response.headers.get("content-type") ??
-        resolved.contentType ??
-        contentTypeFor(resolved.filename),
-      body: Buffer.from(await response.arrayBuffer()),
+      contentType,
+      body,
       title: resolved.title,
       tags: resolved.tags,
       sizeBytes:
@@ -228,4 +238,39 @@ function contentTypeFor(filename: string) {
   if (lower.endsWith(".mp4")) return "video/mp4";
 
   return "application/octet-stream";
+}
+
+function isPreviewMediaBody(body: Buffer | Uint8Array, contentType: string) {
+  if (body.byteLength < 12) {
+    return false;
+  }
+
+  const firstBytes = Buffer.from(body.subarray(0, 32));
+  const firstText = firstBytes.toString("utf8").trimStart().toLowerCase();
+
+  if (
+    firstText.startsWith("webvtt") ||
+    firstText.startsWith("<!doctype") ||
+    firstText.startsWith("<html") ||
+    firstText.startsWith("{")
+  ) {
+    return false;
+  }
+
+  if (contentType.startsWith("video/")) {
+    return (
+      firstBytes.subarray(4, 8).toString("ascii") === "ftyp" ||
+      firstBytes.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))
+    );
+  }
+
+  if (contentType.startsWith("audio/")) {
+    return (
+      firstBytes.subarray(4, 8).toString("ascii") === "ftyp" ||
+      firstBytes.subarray(0, 3).toString("ascii") === "ID3" ||
+      (firstBytes[0] === 0xff && (firstBytes[1] & 0xe0) === 0xe0)
+    );
+  }
+
+  return true;
 }

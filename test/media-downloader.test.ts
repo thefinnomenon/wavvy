@@ -300,6 +300,60 @@ describe("source media downloader", () => {
     });
   });
 
+  it("ignores TikTok caption URLs when choosing preview media", async () => {
+    process.env.RAPIDAPI_KEY = "test-key";
+
+    globalThis.fetch = vi.fn(async () => {
+      return Response.json({
+        contents: [
+          {
+            audios: [
+              {
+                url: "https://v16m.tiktokcdn-us.com/audio/video/tos/source",
+                mimeType: "audio/mp4",
+              },
+            ],
+            videos: [
+              {
+                url: "https://edge-api-v3.smvd.xyz/rproxy/video-source",
+                mimeType: "video/mp4",
+              },
+            ],
+          },
+        ],
+        metadata: {
+          additionalData: {
+            video: {
+              claInfo: {
+                captionInfos: [
+                  {
+                    url: "https://v16m-webapp.tiktokcdn-us.com/captions/video-path/?format=webvtt",
+                  },
+                ],
+              },
+              subtitleInfos: [
+                {
+                  Url: "https://www.tiktok.com/aweme/v1/play/?format=webvtt",
+                },
+              ],
+            },
+          },
+        },
+      });
+    }) as typeof fetch;
+
+    const resolved = await resolveRapidApiMedia({
+      provider: "tiktok",
+      url: "https://www.tiktok.com/@courtroomside/video/7586765631983242516",
+    });
+
+    expect(resolved).toMatchObject({
+      provider: "tiktok",
+      mediaUrl: "https://edge-api-v3.smvd.xyz/rproxy/video-source",
+      contentType: "video/mp4",
+    });
+  });
+
   it("falls back to the TikTok-specific API when the primary returns no media", async () => {
     process.env.RAPIDAPI_KEY = "test-key";
     const seenHosts: string[] = [];

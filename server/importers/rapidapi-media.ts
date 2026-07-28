@@ -524,6 +524,7 @@ function bestMediaCandidate(
   options: { provider: MediaProvider },
 ) {
   const candidates = collectUrlCandidates(payload)
+    .filter((candidate) => !isSubtitleCandidate(candidate))
     .filter((candidate) => isProbablyMediaUrl(candidate.url));
 
   if (options.provider === "youtube") {
@@ -533,9 +534,15 @@ function bestMediaCandidate(
       .sort((a, b) => scoreYouTubeCandidate(b) - scoreYouTubeCandidate(a))[0];
   }
 
-  return candidates.sort((a, b) => scoreUrlCandidate(b) - scoreUrlCandidate(a))[
-    0
-  ];
+  const videoCandidates = candidates.filter(
+    (candidate) => !isAudioOnlyCandidate(candidate),
+  );
+  const preferredCandidates =
+    videoCandidates.length > 0 ? videoCandidates : candidates;
+
+  return preferredCandidates.sort(
+    (a, b) => scoreUrlCandidate(b) - scoreUrlCandidate(a),
+  )[0];
 }
 
 function collectUrlCandidates(
@@ -683,6 +690,10 @@ function isProbablyMediaUrl(url: string) {
 
   const lower = url.toLowerCase();
 
+  if (lower.includes("format=webvtt") || lower.includes(".vtt")) {
+    return false;
+  }
+
   if (/\.(jpg|jpeg|png|webp|gif)(\?|$)/.test(lower)) {
     return false;
   }
@@ -693,7 +704,32 @@ function isProbablyMediaUrl(url: string) {
     lower.includes("download") ||
     lower.includes("redirector") ||
     lower.includes("tunnel") ||
+    lower.includes("rproxy") ||
     lower.includes("render")
+  );
+}
+
+function isSubtitleCandidate(candidate: UrlCandidate) {
+  const haystack =
+    `${candidate.path} ${candidate.url} ${candidate.mimeType ?? ""}`.toLowerCase();
+
+  return (
+    haystack.includes("caption") ||
+    haystack.includes("subtitle") ||
+    haystack.includes("webvtt") ||
+    haystack.includes("text/vtt") ||
+    haystack.includes("format=webvtt")
+  );
+}
+
+function isAudioOnlyCandidate(candidate: UrlCandidate) {
+  const haystack =
+    `${candidate.path} ${candidate.url} ${candidate.mimeType ?? ""}`.toLowerCase();
+
+  return (
+    haystack.includes("audios.") ||
+    haystack.includes("audio/") ||
+    haystack.includes("music/")
   );
 }
 
@@ -830,6 +866,10 @@ function contentTypeForCandidate(candidate: UrlCandidate) {
 
   if (candidate.mimeType && !haystack.includes("audios.")) {
     return candidate.mimeType;
+  }
+
+  if (candidate.path.includes("videos.")) {
+    return "video/mp4";
   }
 
   return contentTypeForUrl(candidate.url);
