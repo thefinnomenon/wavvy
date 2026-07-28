@@ -13,7 +13,10 @@ export function SearchForm({
   action = "/search",
 }: SearchFormProps) {
   return (
-    <form action={action} className="flex flex-col gap-2 sm:flex-row">
+    <form
+      action={action}
+      className="flex flex-col gap-2 sm:flex-row sm:items-center"
+    >
       <label className="relative block flex-1">
         <span className="sr-only">Search Wavvs</span>
         <Search
@@ -24,10 +27,10 @@ export function SearchForm({
           name="q"
           defaultValue={defaultQuery}
           placeholder="Search memes, quotes, emotions, or situations"
-          className="pl-11"
+          className="h-12 pl-11"
         />
       </label>
-      <Button type="submit" className="sm:min-w-32">
+      <Button type="submit" className="h-12 sm:min-w-32">
         Search
       </Button>
     </form>
