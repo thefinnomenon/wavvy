@@ -78,7 +78,44 @@ async function serveMedia(
   }
 
   if (isR2Configured()) {
-    return NextResponse.redirect(await mediaStorage.getPrivateUrl(key));
+    try {
+      const object = await mediaStorage.getObject({
+        key,
+        range: request.headers.get("range"),
+      });
+
+      const headers = new Headers({
+        "accept-ranges": object.acceptRanges ?? "bytes",
+        "cache-control": "public, max-age=0",
+        "content-type": object.contentType ?? contentTypeForPath(key),
+      });
+
+      if (object.contentLength !== undefined) {
+        headers.set("content-length", String(object.contentLength));
+      }
+
+      if (object.contentRange) {
+        headers.set("content-range", object.contentRange);
+      }
+
+      if (object.eTag) {
+        headers.set("etag", object.eTag);
+      }
+
+      if (object.lastModified) {
+        headers.set("last-modified", object.lastModified.toUTCString());
+      }
+
+      return new Response(headOnly ? null : object.body, {
+        status: object.contentRange ? 206 : 200,
+        headers,
+      });
+    } catch {
+      return NextResponse.json(
+        { message: "Media not found." },
+        { status: 404 },
+      );
+    }
   }
 
   return NextResponse.json({ message: "Media not found." }, { status: 404 });
