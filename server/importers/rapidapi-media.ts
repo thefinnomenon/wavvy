@@ -7,8 +7,6 @@ const defaultTimeoutMs = 45_000;
 const socialMediaDownloaderHost =
   "social-media-video-downloader.p.rapidapi.com";
 const saveNowHost = "p.savenow.to";
-const instagramDownloaderHost =
-  "instagram-downloader-download-instagram-stories-videos4.p.rapidapi.com";
 const tiktokFallbackDownloaderHost =
   "tiktok-downloader-download-tiktok-videos-without-watermark.p.rapidapi.com";
 
@@ -89,10 +87,7 @@ export async function* resolveRapidApiMediaCandidates(input: {
 
       const title = suggestedTitleFromPayload(payload, input.provider);
       const tags = suggestedTagsFromPayload(payload);
-      const contentType =
-        candidate.mimeType ??
-        bestString(payload, ["mimeType", "mime_type", "contentType"]) ??
-        contentTypeForUrl(mediaUrl);
+      const contentType = contentTypeForCandidate(candidate);
 
       hasCandidate = true;
 
@@ -180,18 +175,6 @@ function buildRapidApiRequests(provider: MediaProvider, sourceUrl: string) {
     sourceUrl,
     profile: defaultRequestForProvider(provider, sourceUrl),
   });
-
-  if (provider === "instagram") {
-    return [
-      primary,
-      buildRapidApiRequest({
-        provider,
-        sourceUrl,
-        profile: instagramFallbackRequest(sourceUrl),
-        envPrefix: "RAPIDAPI_INSTAGRAM_FALLBACK_DOWNLOADER",
-      }),
-    ];
-  }
 
   if (provider !== "tiktok") {
     return [primary];
@@ -467,18 +450,6 @@ function tiktokFallbackRequest(sourceUrl: string): RapidApiRequestProfile {
     host: tiktokFallbackDownloaderHost,
     method: "GET",
     endpoint: "/rich_response/index",
-    query: {
-      url: sourceUrl,
-    },
-  };
-}
-
-function instagramFallbackRequest(sourceUrl: string): RapidApiRequestProfile {
-  return {
-    id: "instagram-stories-videos4",
-    host: instagramDownloaderHost,
-    method: "GET",
-    endpoint: "/convert",
     query: {
       url: sourceUrl,
     },
@@ -851,6 +822,17 @@ function filenameForMediaUrl(
   }
 
   return `source-${provider}${extensionForContentType(contentType)}`;
+}
+
+function contentTypeForCandidate(candidate: UrlCandidate) {
+  const haystack =
+    `${candidate.path} ${candidate.url} ${candidate.mimeType ?? ""}`.toLowerCase();
+
+  if (candidate.mimeType && !haystack.includes("audios.")) {
+    return candidate.mimeType;
+  }
+
+  return contentTypeForUrl(candidate.url);
 }
 
 function contentTypeForUrl(mediaUrl: string) {
