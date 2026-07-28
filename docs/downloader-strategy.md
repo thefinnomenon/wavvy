@@ -24,7 +24,7 @@ Current shortlist, pulled from public RapidAPI listings on 2026-07-27:
 
 | API                                | Coverage                                                   | Public pricing snapshot                                             | Notes                                                           |
 | ---------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Social Media Video Downloader      | YouTube, Instagram, Facebook, TikTok                       | Free, $8.80, $35.50, $106 monthly tiers                             | Current default. Per-platform endpoints; no X route configured. |
+| Social Media Video Downloader      | YouTube, Instagram, Facebook, TikTok                       | Free, $8.80, $35.50, $106 monthly tiers                             | Current default for TikTok and Facebook. Per-platform endpoints; no X route configured. |
 | Best All In One Video Downloader   | YouTube, Instagram, TikTok, Facebook, Twitter, more        | Free, $12.99, $59.99, $199.99 monthly tiers                         | Looks like the cleanest all-in-one candidate to test first.     |
 | Popular Video Downloader           | YouTube, Instagram, Facebook, TikTok, Twitter, more        | Free 100/month, $15 2,000/day, $25 4,000/day, $50 10,000/day        | Has separate general and premium routes.                        |
 | All Video Downloader               | YouTube, TikTok, Twitter, Vimeo, Dailymotion, Reddit, more | Free, $10, $20, $50 monthly tiers                                   | Broad coverage. Test response quality and media URL stability.  |
@@ -35,11 +35,12 @@ Current shortlist, pulled from public RapidAPI listings on 2026-07-27:
 ## Production routing
 
 The current implementation uses a split provider strategy based on live
-benchmarks:
+benchmarks. YouTube uses Video Download API / SaveNow directly instead of the
+older RapidAPI YouTube candidates:
 
 | Platform  | Primary                         | Fallback                         | Result used for decision                         |
 | --------- | ------------------------------- | -------------------------------- | ------------------------------------------------ |
-| YouTube   | YouTube Media Downloader        | None                             | 10/10 server-fetchable, 2.9s average latency     |
+| YouTube   | Video Download API / SaveNow    | None                             | 360p merged MP4 with audio; no fallback          |
 | Instagram | Download Instagram Stories      | Social Media Video Downloader    | 10/10 server-fetchable, 1.6s average latency     |
 | TikTok    | Social Media Video Downloader   | 7scorp TikTok no-watermark API   | Primary was faster; fallback was slightly steadier |
 | Facebook  | Social Media Video Downloader   | None                             | 8/10 server-fetchable in the initial sample      |
@@ -79,3 +80,22 @@ Further reduction options:
   This is not worth it for the MVP unless cold starts remain a product blocker.
 - Use a custom static FFmpeg build with fewer codecs. This can reduce size, but
   it is easy to remove codec support we need for random social media uploads.
+
+## YouTube provider
+
+Product YouTube imports use SaveNow with `format=360`, `no_merge=0`, and no
+fallback. Set `VIDEO_DOWNLOAD_API_KEY` or `SAVENOW_API_KEY` in the Next app. The
+preview route polls SaveNow until it receives a media URL, downloads that MP4,
+stores it in temporary storage, and submits the stored object key to the worker.
+
+The old `youtubei.js` probe remains available only for local experiments:
+
+```bash
+npm run probe:youtubei -- --url "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+YOUTUBEI_PROXY_URL="http://user:pass@host:port" npm run probe:youtubei
+```
+
+The probe uses the Android InnerTube client, selects progressive 360p MP4
+(`video+audio`), downloads it, and runs `ffprobe` to confirm both audio and
+video streams. When `YOUTUBEI_PROXY_URL` is set, YouTube.js requests are routed
+through the proxy via `undici`.

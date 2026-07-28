@@ -462,7 +462,7 @@ export function InternalUploadForm() {
                   setTags([]);
                   setMediaActions(null);
                 }}
-                placeholder="YouTube, TikTok, Facebook, Instagram, or direct media URL"
+                placeholder="YouTube, Instagram, TikTok, Facebook, or direct media URL"
                 className="pl-11"
               />
             </div>
@@ -484,6 +484,7 @@ export function InternalUploadForm() {
               previewState={previewState}
               setLinkedPreview={setLinkedPreview}
               setPreviewState={setPreviewState}
+              setTags={setTags}
               startSeconds={startSeconds}
               setStartSeconds={setStartSeconds}
               endSeconds={endSeconds}
@@ -589,6 +590,7 @@ function MediaPreview({
   previewState,
   setLinkedPreview,
   setPreviewState,
+  setTags,
   startSeconds,
   setStartSeconds,
   endSeconds,
@@ -613,6 +615,7 @@ function MediaPreview({
   previewState: PreviewState;
   setLinkedPreview: Dispatch<SetStateAction<LinkedPreview | null>>;
   setPreviewState: Dispatch<SetStateAction<PreviewState>>;
+  setTags: Dispatch<SetStateAction<string[]>>;
   startSeconds: string;
   setStartSeconds: Dispatch<SetStateAction<string>>;
   endSeconds: string;
@@ -672,6 +675,7 @@ function MediaPreview({
             previewState={previewState}
             setLinkedPreview={setLinkedPreview}
             setPreviewState={setPreviewState}
+            setTags={setTags}
           />
         ) : null}
       </div>
@@ -716,11 +720,13 @@ function LinkedPreviewLoader({
   previewState,
   setLinkedPreview,
   setPreviewState,
+  setTags,
 }: {
   sourceUrl: string;
   previewState: PreviewState;
   setLinkedPreview: Dispatch<SetStateAction<LinkedPreview | null>>;
   setPreviewState: Dispatch<SetStateAction<PreviewState>>;
+  setTags: Dispatch<SetStateAction<string[]>>;
 }) {
   useEffect(() => {
     let isCancelled = false;
@@ -772,6 +778,13 @@ function LinkedPreviewLoader({
         }
 
         setLinkedPreview(result);
+        const suggestedTags = result.tags;
+
+        if (suggestedTags?.length) {
+          setTags((currentTags) =>
+            currentTags.length ? currentTags : normalizeTagValues(suggestedTags),
+          );
+        }
         setPreviewState({
           status: "idle",
           message: "",
@@ -796,7 +809,7 @@ function LinkedPreviewLoader({
     return () => {
       isCancelled = true;
     };
-  }, [setLinkedPreview, setPreviewState, sourceUrl]);
+  }, [setLinkedPreview, setPreviewState, setTags, sourceUrl]);
 
   return (
     <div className="grid justify-items-center gap-2">
@@ -1880,8 +1893,7 @@ function isValidMediaSource(input: string) {
     provider === "youtube" ||
     provider === "tiktok" ||
     provider === "instagram" ||
-    provider === "facebook" ||
-    provider === "twitter"
+    provider === "facebook"
   );
 }
 
@@ -1976,6 +1988,7 @@ type LinkedPreview = {
   provider: string;
   filename: string;
   title?: string;
+  tags?: string[];
   sizeBytes: number;
   durationSeconds?: number;
   contentType: string;

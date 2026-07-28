@@ -6,7 +6,7 @@ import type { MediaProvider } from "@/lib/media/source-adapters";
 const defaultTimeoutMs = 45_000;
 const socialMediaDownloaderHost =
   "social-media-video-downloader.p.rapidapi.com";
-const youtubeMediaDownloaderHost = "youtube-media-downloader.p.rapidapi.com";
+const saveNowHost = "p.savenow.to";
 const instagramDownloaderHost =
   "instagram-downloader-download-instagram-stories-videos4.p.rapidapi.com";
 const tiktokFallbackDownloaderHost =
@@ -18,10 +18,11 @@ export type RapidApiResolvedMedia = {
   mediaUrl: string;
   filename: string;
   title?: string;
+  tags?: string[];
   contentType?: string;
   sizeBytes?: number;
   durationSeconds?: number;
-  downloader: "rapidapi";
+  downloader: "rapidapi" | "savenow";
   host: string;
   endpoint: string;
   payload: unknown;
@@ -30,19 +31,35 @@ export type RapidApiResolvedMedia = {
 export function canResolveWithRapidApi(provider: MediaProvider) {
   return (
     Boolean(rapidApiKey()) &&
-    ["youtube", "instagram", "tiktok", "facebook"].includes(provider)
+    ["instagram", "tiktok", "facebook"].includes(provider)
   );
+}
+
+export function canResolveWithProviderApi(provider: MediaProvider) {
+  return canResolveWithRapidApi(provider) || canResolveWithSaveNow(provider);
 }
 
 export async function resolveRapidApiMedia(input: {
   provider: MediaProvider;
   url: string;
 }): Promise<RapidApiResolvedMedia> {
-  for await (const resolved of resolveRapidApiMediaCandidates(input)) {
+  for await (const resolved of resolveProviderMediaCandidates(input)) {
     return resolved;
   }
 
-  throw new Error("RapidAPI media resolution failed.");
+  throw new Error("Provider media resolution failed.");
+}
+
+export async function* resolveProviderMediaCandidates(input: {
+  provider: MediaProvider;
+  url: string;
+}): AsyncGenerator<RapidApiResolvedMedia> {
+  if (input.provider === "youtube") {
+    yield await resolveSaveNowYoutubeMedia(input);
+    return;
+  }
+
+  yield* resolveRapidApiMediaCandidates(input);
 }
 
 export async function* resolveRapidApiMediaCandidates(input: {
@@ -70,7 +87,8 @@ export async function* resolveRapidApiMediaCandidates(input: {
         continue;
       }
 
-      const title = bestString(payload, ["title", "caption", "description"]);
+      const title = suggestedTitleFromPayload(payload);
+      const tags = suggestedTagsFromPayload(payload);
       const contentType =
         candidate.mimeType ??
         bestString(payload, ["mimeType", "mime_type", "contentType"]) ??
@@ -83,7 +101,8 @@ export async function* resolveRapidApiMediaCandidates(input: {
         originalUrl: input.url,
         mediaUrl,
         filename: filenameForMediaUrl(mediaUrl, input.provider, contentType),
-        title: title ? cleanTitle(title) : undefined,
+        title,
+        tags,
         contentType,
         sizeBytes:
           candidate.sizeBytes ??
@@ -111,6 +130,23 @@ export async function* resolveRapidApiMediaCandidates(input: {
 }
 
 export function rapidApiMetadata(input: RapidApiResolvedMedia) {
+  if (input.downloader === "savenow") {
+    return {
+      downloader: input.downloader,
+      savenow: {
+        host: input.host,
+        endpoint: input.endpoint,
+        mediaUrl: input.mediaUrl,
+        filename: input.filename,
+        contentType: input.contentType,
+        title: input.title,
+        tags: input.tags,
+        sizeBytes: input.sizeBytes,
+        durationSeconds: input.durationSeconds,
+      },
+    } satisfies Prisma.InputJsonObject;
+  }
+
   return {
     downloader: input.downloader,
     rapidApi: {
@@ -120,6 +156,7 @@ export function rapidApiMetadata(input: RapidApiResolvedMedia) {
       filename: input.filename,
       contentType: input.contentType,
       title: input.title,
+      tags: input.tags,
       sizeBytes: input.sizeBytes,
       durationSeconds: input.durationSeconds,
     },
@@ -131,7 +168,8 @@ export function remoteMediaUrlFromMetadata(
 ) {
   const root = jsonObject(metadata);
   const rapidApi = jsonObject(root.rapidApi);
-  const mediaUrl = rapidApi.mediaUrl;
+  const savenow = jsonObject(root.savenow);
+  const mediaUrl = rapidApi.mediaUrl ?? savenow.mediaUrl;
 
   return typeof mediaUrl === "string" && mediaUrl ? mediaUrl : null;
 }
@@ -142,10 +180,6 @@ function buildRapidApiRequests(provider: MediaProvider, sourceUrl: string) {
     sourceUrl,
     profile: defaultRequestForProvider(provider, sourceUrl),
   });
-
-  if (provider === "youtube") {
-    return [primary];
-  }
 
   if (provider !== "tiktok") {
     return [primary];
@@ -209,21 +243,6 @@ function defaultRequestForProvider(
   provider: MediaProvider,
   sourceUrl: string,
 ): RapidApiRequestProfile {
-  if (provider === "youtube") {
-    return {
-      id: "youtube-media-downloader",
-      host: youtubeMediaDownloaderHost,
-      method: "GET",
-      endpoint: "/v2/video/details",
-      query: {
-        videoId: youtubeVideoId(sourceUrl),
-        urlAccess: process.env.RAPIDAPI_YOUTUBE_URL_ACCESS ?? "normal",
-        videos: process.env.RAPIDAPI_YOUTUBE_VIDEOS ?? "auto",
-        audios: process.env.RAPIDAPI_YOUTUBE_AUDIOS ?? "auto",
-      },
-    };
-  }
-
   if (provider === "instagram") {
     return {
       id: "instagram-stories-videos4",
@@ -261,6 +280,173 @@ function defaultRequestForProvider(
   }
 
   throw new Error(`RapidAPI defaults are not available for ${provider}.`);
+}
+
+async function resolveSaveNowYoutubeMedia(input: {
+  provider: MediaProvider;
+  url: string;
+}): Promise<RapidApiResolvedMedia> {
+  if (!canResolveWithSaveNow(input.provider)) {
+    throw new Error("VIDEO_DOWNLOAD_API_KEY or SAVENOW_API_KEY is required.");
+  }
+
+  const request = buildSaveNowDownloadRequest(input.url);
+  const downloadPayload = await requestSaveNowJson(request.url, "download");
+  const progressPayload = await pollSaveNowProgress(downloadPayload, request);
+  const payload = {
+    download: downloadPayload,
+    progress: progressPayload,
+  };
+  const candidate = bestSaveNowMediaCandidate(payload);
+  const mediaUrl = candidate?.url;
+
+  if (!mediaUrl) {
+    throw new Error("SaveNow did not return a downloadable YouTube MP4 URL.");
+  }
+
+  const contentType = candidate.mimeType ?? contentTypeForUrl(mediaUrl);
+
+  return {
+    provider: input.provider,
+    originalUrl: input.url,
+    mediaUrl,
+    filename: filenameForMediaUrl(mediaUrl, input.provider, contentType),
+    title: suggestedTitleFromPayload(payload),
+    tags: suggestedTagsFromPayload(payload),
+    contentType,
+    sizeBytes: candidate.sizeBytes,
+    durationSeconds:
+      candidate.durationSeconds ??
+      bestNumber(payload, ["duration", "durationSeconds", "duration_sec"]),
+    downloader: "savenow",
+    host: request.host,
+    endpoint: request.endpoint,
+    payload,
+  };
+}
+
+function buildSaveNowDownloadRequest(sourceUrl: string) {
+  const host = process.env.SAVENOW_HOST ?? saveNowHost;
+  const baseUrl = process.env.SAVENOW_BASE_URL ?? `https://${host}`;
+  const endpoint = process.env.SAVENOW_DOWNLOAD_ENDPOINT ?? "/ajax/download.php";
+  const url = new URL(endpoint, baseUrl);
+
+  url.searchParams.set("url", sourceUrl);
+  url.searchParams.set("format", process.env.SAVENOW_YOUTUBE_FORMAT ?? "360");
+  url.searchParams.set("apikey", requireSaveNowApiKey());
+  url.searchParams.set("add_info", "1");
+  url.searchParams.set("allow_extended_duration", "0");
+  url.searchParams.set("no_merge", "0");
+
+  return {
+    host,
+    endpoint,
+    url,
+  };
+}
+
+async function pollSaveNowProgress(
+  downloadPayload: unknown,
+  request: ReturnType<typeof buildSaveNowDownloadRequest>,
+) {
+  const immediate = bestSaveNowMediaCandidate(downloadPayload);
+
+  if (immediate?.url) {
+    return downloadPayload;
+  }
+
+  const progressUrl = saveNowProgressUrl(downloadPayload, request);
+  const timeoutMs = Number(process.env.SAVENOW_TIMEOUT_MS) || defaultTimeoutMs;
+  const deadline = Date.now() + timeoutMs;
+  let lastPayload: unknown = downloadPayload;
+
+  while (Date.now() < deadline) {
+    const payload = await requestSaveNowJson(progressUrl, "progress");
+    lastPayload = payload;
+
+    const candidate = bestSaveNowMediaCandidate(payload);
+
+    if (candidate?.url) {
+      return payload;
+    }
+
+    await sleep(Number(process.env.SAVENOW_POLL_INTERVAL_MS) || 1_000);
+  }
+
+  throw new Error(
+    `SaveNow YouTube download did not finish within ${Math.round(
+      timeoutMs / 1000,
+    )}s. Last response: ${safeJsonPreview(lastPayload)}`,
+  );
+}
+
+function bestSaveNowMediaCandidate(payload: unknown) {
+  return collectUrlCandidates(payload)
+    .filter((candidate) => isProbablyMediaUrl(candidate.url))
+    .filter((candidate) => {
+      const haystack =
+        `${candidate.path} ${candidate.url} ${candidate.mimeType ?? ""}`.toLowerCase();
+
+      return (
+        candidate.hasAudio !== false &&
+        candidate.hasVideo !== false &&
+        (haystack.includes(".mp4") ||
+          haystack.includes("video/mp4") ||
+          haystack.includes("download"))
+      );
+    })
+    .sort((a, b) => scoreUrlCandidate(b) - scoreUrlCandidate(a))[0];
+}
+
+function saveNowProgressUrl(
+  payload: unknown,
+  request: ReturnType<typeof buildSaveNowDownloadRequest>,
+) {
+  const explicit = bestString(payload, [
+    "progress_url",
+    "progressUrl",
+    "progress",
+  ]);
+
+  if (explicit) {
+    return new URL(explicit, request.url.origin);
+  }
+
+  const id = bestString(payload, ["id", "jobId", "job_id"]);
+
+  if (!id) {
+    throw new Error("SaveNow did not return a progress id.");
+  }
+
+  const endpoint = process.env.SAVENOW_PROGRESS_ENDPOINT ?? "/api/progress";
+  const url = new URL(endpoint, request.url.origin);
+
+  url.searchParams.set("id", id);
+
+  return url;
+}
+
+async function requestSaveNowJson(url: URL, label: string) {
+  const controller = new AbortController();
+  const timeout = setTimeout(
+    () => controller.abort(),
+    Number(process.env.SAVENOW_REQUEST_TIMEOUT_MS) || defaultTimeoutMs,
+  );
+
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+
+    if (!response.ok) {
+      const body = (await response.text()).slice(0, 500).replace(/\s+/g, " ");
+      throw new Error(
+        `SaveNow ${label} request failed: HTTP ${response.status}. ${body}`,
+      );
+    }
+
+    return response.json() as Promise<unknown>;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 function tiktokFallbackRequest(sourceUrl: string): RapidApiRequestProfile {
@@ -552,6 +738,34 @@ function findByKeys(value: unknown, keys: string[]): unknown {
   return undefined;
 }
 
+function findAllByKeys(
+  value: unknown,
+  keys: string[],
+  output: unknown[] = [],
+) {
+  if (!value || typeof value !== "object") {
+    return output;
+  }
+
+  if (Array.isArray(value)) {
+    for (const child of value) {
+      findAllByKeys(child, keys, output);
+    }
+
+    return output;
+  }
+
+  for (const [key, child] of Object.entries(value)) {
+    if (keys.includes(key) && child !== undefined && child !== null) {
+      output.push(child);
+    }
+
+    findAllByKeys(child, keys, output);
+  }
+
+  return output;
+}
+
 function valueOfKey(value: object, keys: string[]) {
   for (const key of keys) {
     if (key in value) {
@@ -594,20 +808,6 @@ function qualityHeight(value: string) {
   return match ? Number(match[1]) : undefined;
 }
 
-function youtubeVideoId(sourceUrl: string) {
-  const url = new URL(sourceUrl);
-
-  if (url.hostname.includes("youtu.be")) {
-    return url.pathname.split("/").filter(Boolean)[0] ?? "";
-  }
-
-  if (url.pathname.startsWith("/shorts/")) {
-    return url.pathname.split("/").filter(Boolean)[1] ?? "";
-  }
-
-  return url.searchParams.get("v") ?? "";
-}
-
 function filenameForMediaUrl(
   mediaUrl: string,
   provider: MediaProvider,
@@ -644,8 +844,168 @@ function extensionForContentType(contentType?: string) {
   return ".mp4";
 }
 
+function suggestedTitleFromPayload(payload: unknown) {
+  const explicitTitle = bestStringSkippingKeys(
+    payload,
+    ["title", "name"],
+    ["hashtags", "hashtag", "tags", "tag"],
+  );
+
+  if (explicitTitle) {
+    return cleanTitle(stripCaptionNoise(explicitTitle));
+  }
+
+  const caption = bestString(payload, [
+    "caption",
+    "description",
+    "desc",
+    "text",
+  ]);
+
+  return caption
+    ? cleanTitle(stripCaptionNoise(caption.split(/\r?\n/)[0] ?? ""))
+    : undefined;
+}
+
+function suggestedTagsFromPayload(payload: unknown) {
+  const explicitTagValues = findAllByKeys(payload, [
+    "hashtags",
+    "hashtag",
+    "tags",
+    "tag",
+  ]);
+  const textValues = findAllByKeys(payload, [
+    "title",
+    "caption",
+    "description",
+    "desc",
+    "text",
+  ]);
+  const tags: string[] = [];
+
+  for (const value of explicitTagValues) {
+    collectTagStrings(value, tags);
+  }
+
+  for (const value of textValues) {
+    if (typeof value !== "string") {
+      continue;
+    }
+
+    for (const match of value.matchAll(/#([\p{L}\p{N}_-]{1,64})/gu)) {
+      appendSuggestedTag(tags, match[1]);
+    }
+  }
+
+  return tags;
+}
+
+function collectTagStrings(value: unknown, tags: string[]) {
+  if (typeof value === "string") {
+    appendSuggestedTag(tags, value);
+    return;
+  }
+
+  if (Array.isArray(value)) {
+    for (const child of value) {
+      collectTagStrings(child, tags);
+    }
+
+    return;
+  }
+
+  if (!value || typeof value !== "object") {
+    return;
+  }
+
+  for (const key of ["name", "title", "text", "tag", "hashtag"]) {
+    const tag = valueOfKey(value, [key]);
+
+    if (typeof tag === "string") {
+      appendSuggestedTag(tags, tag);
+      return;
+    }
+  }
+}
+
+function appendSuggestedTag(tags: string[], value: string) {
+  const tag = normalizeSuggestedTag(value);
+
+  if (!tag || tags.includes(tag) || tags.length >= 12) {
+    return;
+  }
+
+  tags.push(tag);
+}
+
+function normalizeSuggestedTag(value: string) {
+  return value
+    .trim()
+    .replace(/^#+/, "")
+    .toLowerCase()
+    .replace(/\s+/g, "-")
+    .replace(/[^\p{L}\p{N}_-]+/gu, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32);
+}
+
+function stripCaptionNoise(value: string) {
+  return value
+    .replace(/https?:\/\/\S+/gi, "")
+    .replace(/#[\p{L}\p{N}_-]+/gu, "")
+    .replace(/@\S+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function cleanTitle(value: string) {
-  return value.replace(/\s+/g, " ").trim().slice(0, 160);
+  const cleaned = value.replace(/\s+/g, " ").trim().slice(0, 160);
+
+  return cleaned || undefined;
+}
+
+function bestStringSkippingKeys(
+  payload: unknown,
+  keys: string[],
+  skippedKeys: string[],
+) {
+  const found = findByKeysSkippingKeys(payload, keys, skippedKeys);
+
+  return typeof found === "string" && found.trim() ? found.trim() : undefined;
+}
+
+function findByKeysSkippingKeys(
+  value: unknown,
+  keys: string[],
+  skippedKeys: string[],
+): unknown {
+  if (!value || typeof value !== "object") {
+    return undefined;
+  }
+
+  if (Array.isArray(value)) {
+    for (const child of value) {
+      const found = findByKeysSkippingKeys(child, keys, skippedKeys);
+      if (found !== undefined) return found;
+    }
+
+    return undefined;
+  }
+
+  for (const [key, child] of Object.entries(value)) {
+    if (skippedKeys.includes(key)) {
+      continue;
+    }
+
+    if (keys.includes(key) && child !== undefined && child !== null) {
+      return child;
+    }
+
+    const found = findByKeysSkippingKeys(child, keys, skippedKeys);
+    if (found !== undefined) return found;
+  }
+
+  return undefined;
 }
 
 function isHttpUrl(value: string) {
@@ -682,6 +1042,32 @@ function requireRapidApiKey() {
   }
 
   return key;
+}
+
+function canResolveWithSaveNow(provider: MediaProvider) {
+  return provider === "youtube" && Boolean(saveNowApiKey());
+}
+
+function saveNowApiKey() {
+  return process.env.VIDEO_DOWNLOAD_API_KEY ?? process.env.SAVENOW_API_KEY;
+}
+
+function requireSaveNowApiKey() {
+  const key = saveNowApiKey();
+
+  if (!key) {
+    throw new Error("VIDEO_DOWNLOAD_API_KEY or SAVENOW_API_KEY is required.");
+  }
+
+  return key;
+}
+
+function safeJsonPreview(value: unknown) {
+  try {
+    return JSON.stringify(value).slice(0, 500);
+  } catch {
+    return "[unserializable response]";
+  }
 }
 
 function sleep(ms: number) {

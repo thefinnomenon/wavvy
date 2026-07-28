@@ -37,12 +37,14 @@ demo Wavvs and local fixture media at `public/media/demo-reaction.mp3` and
 Local development uses the Homebrew Postgres service on `localhost:5432` with
 the connection string already present in `.env.example`.
 
-Provider URL previews use RapidAPI from the Next app. Configure
-`RAPIDAPI_VIDEO_DOWNLOADER_KEY` or `RAPIDAPI_KEY` after subscribing to the
-provider APIs. The default routing is split by platform: YouTube uses YouTube
-Media Downloader, Instagram uses Download Instagram Stories - Videos, TikTok
-uses Social Media Video Downloader with a TikTok-specific fallback, and
-Facebook uses Social Media Video Downloader.
+Provider URL previews are acquired from the Next app before submission. Configure
+`VIDEO_DOWNLOAD_API_KEY` or `SAVENOW_API_KEY` for Video Download API / SaveNow
+YouTube imports. Configure `RAPIDAPI_VIDEO_DOWNLOADER_KEY` or `RAPIDAPI_KEY`
+after subscribing to the social provider APIs. The default routing is split by
+platform: YouTube uses SaveNow at 360p with merged audio/video, Instagram uses
+Download Instagram Stories - Videos, TikTok uses Social Media Video Downloader
+with a TikTok-specific fallback, and Facebook uses Social Media Video
+Downloader.
 
 The provider preview route calls RapidAPI synchronously, downloads the returned
 media URL, stores it under the temp preview prefix, and returns a ready preview
@@ -61,8 +63,8 @@ WAVVY_LIVE_INSTAGRAM_URL="https://www.instagram.com/reel/..." \
 npm run test:downloads:live
 ```
 
-That suite runs real source acquisitions for YouTube, TikTok, Facebook,
-and Instagram. It fails if any provider URL is missing or any live acquisition
+That suite runs real source acquisitions for YouTube, TikTok, Facebook, and
+Instagram. It fails if any provider URL is missing or any live acquisition
 breaks.
 
 ### RapidAPI downloader benchmark
@@ -93,7 +95,7 @@ env only; never put it in the JSON fixture.
 
 The current production routing is:
 
-- YouTube: `youtube-media-downloader`
+- YouTube: Video Download API / SaveNow, `format=360`, no fallback
 - Instagram: `instagram-stories-videos4`
 - TikTok: `social-media-video-downloader`, fallback `tiktok-7scorp-no-watermark`
 - Facebook: `social-media-video-downloader`
@@ -276,8 +278,8 @@ and configure R2 public/private access. `NEXT_PUBLIC_APP_URL` and
 - Internal `/admin/upload` ingestion form for local files and media links
 - Interactive upload/link preview scrubber for trim start/end selection
 - Direct-to-R2 internal file upload execution with local storage fallback
-- YouTube/TikTok/Facebook/Instagram preview acquisition through configurable
-  RapidAPI provider adapters
+- TikTok/Facebook/Instagram preview acquisition through configurable RapidAPI
+  provider adapters
 - Submission-to-processing job queue creation
 - Local worker command and Docker image with `ffmpeg`
 - R2 storage abstraction and key helpers
