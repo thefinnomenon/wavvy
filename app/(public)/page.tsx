@@ -50,8 +50,7 @@ export default async function Home() {
               Featured Wavvs
             </h2>
             <p className="mt-1 text-sm text-[#635c54]">
-              Showing {featured.total} published demo Wavvs from the{" "}
-              {featured.source} source.
+              Search from over 80,000 Wavvs to find the perfect sound.
             </p>
           </div>
           <WavvGrid waves={featured.waves} />
