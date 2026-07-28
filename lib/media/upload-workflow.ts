@@ -5,7 +5,6 @@ const linkedVideoProviders = new Set([
   "tiktok",
   "instagram",
   "facebook",
-  "twitter",
 ]);
 
 export function isLinkedVideoProvider(provider: string | null) {

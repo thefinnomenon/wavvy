@@ -10,6 +10,7 @@
     "hooks/**/*.ts",
     "lib/**/*.ts",
     "server/**/*.ts",
+    "scripts/**/*.ts",
     "test/**/*.ts",
     "prisma/**/*.ts",
     "next.config.ts",

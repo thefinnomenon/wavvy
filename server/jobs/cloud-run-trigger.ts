@@ -15,19 +15,9 @@ export type CloudRunTriggerResult =
       response: unknown;
     };
 
-type CloudRunProcessingTarget =
-  | {
-      submissionId: string;
-      sourcePreviewId?: never;
-    }
-  | {
-      sourcePreviewId: string;
-      submissionId?: never;
-    };
-
-export async function triggerSubmissionCloudRunJob(
-  input: CloudRunProcessingTarget,
-): Promise<CloudRunTriggerResult> {
+export async function triggerSubmissionCloudRunJob(input: {
+  submissionId: string;
+}): Promise<CloudRunTriggerResult> {
   if (!isCloudRunProcessingConfigured()) {
     return {
       triggered: false,
@@ -80,32 +70,20 @@ export async function triggerSubmissionCloudRunJob(
 }
 
 export function buildCloudRunJobRunRequest(
-  target: CloudRunProcessingTarget | string,
+  target: { submissionId: string } | string,
 ) {
-  const input =
-    typeof target === "string" ? { submissionId: target } : target;
-  const args = ["node", "dist/worker.cjs"];
-  const env: Array<{ name: string; value: string }> = [];
-
-  if (input.submissionId) {
-    args.push(`--submission-id=${input.submissionId}`);
-    env.push({
+  const input = typeof target === "string" ? { submissionId: target } : target;
+  const args = [
+    "node",
+    "dist/worker.cjs",
+    `--submission-id=${input.submissionId}`,
+  ];
+  const env = [
+    {
       name: "WAVVY_SUBMISSION_ID",
       value: input.submissionId,
-    });
-  } else {
-    const sourcePreviewId = input.sourcePreviewId;
-
-    if (!sourcePreviewId) {
-      throw new Error("A source preview id is required.");
-    }
-
-    args.push(`--source-preview-id=${sourcePreviewId}`);
-    env.push({
-      name: "WAVVY_SOURCE_PREVIEW_ID",
-      value: sourcePreviewId,
-    });
-  }
+    },
+  ];
 
   return {
     overrides: {

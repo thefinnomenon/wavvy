@@ -1,22 +1,16 @@
-import {
-  chmod,
-  mkdtemp,
-  readFile,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
-import os from "node:os";
+import { readFile, rm, stat } from "node:fs/promises";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  buildYtDlpArgs,
   canDownloadProvider,
   downloadSourceMedia,
-  mobilePlayableFormat,
-  supportedYtDlpProviders,
 } from "@/server/importers/media-downloader";
+import {
+  canResolveWithRapidApi,
+  canResolveWithProviderApi,
+  resolveRapidApiMedia,
+} from "@/server/importers/rapidapi-media";
 
 const fixturePath = path.join(
   process.cwd(),
@@ -24,166 +18,409 @@ const fixturePath = path.join(
   "media",
   "dev-trim-source.mp4",
 );
-const supportedUrls = {
-  youtube: "https://www.youtube.com/watch?v=cjONzZPJONc",
-  tiktok: "https://www.tiktok.com/@wavvy/video/1234567890123456789",
-  facebook: "https://www.facebook.com/watch/?v=1234567890123456",
-  twitter: "https://x.com/wavvy/status/1234567890123456789",
-  instagram: "https://www.instagram.com/reel/ABC123/",
-} as const;
 
 describe("source media downloader", () => {
-  let tempDir = "";
-  let fakeYtDlpPath = "";
-  let fakeYtDlpLogPath = "";
-  let previousYtDlpPath: string | undefined;
-  let previousFakeLogPath: string | undefined;
-  let previousYoutubeCookiesPath: string | undefined;
-  let previousGenericCookiesPath: string | undefined;
-  let previousProxy: string | undefined;
-  let previousUserAgent: string | undefined;
+  const originalFetch = globalThis.fetch;
+  const originalEnv = snapshotEnv([
+    "RAPIDAPI_KEY",
+    "RAPIDAPI_VIDEO_DOWNLOADER_KEY",
+    "RAPIDAPI_VIDEO_DOWNLOADER_HOST",
+    "VIDEO_DOWNLOAD_API_KEY",
+    "SAVENOW_API_KEY",
+    "SAVENOW_YOUTUBE_FORMAT",
+    "RAPIDAPI_INSTAGRAM_DOWNLOADER_HOST",
+    "RAPIDAPI_TIKTOK_DOWNLOADER_HOST",
+    "RAPIDAPI_TIKTOK_FALLBACK_DOWNLOADER_HOST",
+    "RAPIDAPI_FACEBOOK_DOWNLOADER_HOST",
+  ]);
 
-  beforeAll(async () => {
-    tempDir = await mkdtemp(path.join(os.tmpdir(), "wavvy-ytdlp-test-"));
-    fakeYtDlpPath = path.join(tempDir, "fake-yt-dlp.js");
-    fakeYtDlpLogPath = path.join(tempDir, "yt-dlp-args.jsonl");
-    previousYtDlpPath = process.env.YTDLP_PATH;
-    previousFakeLogPath = process.env.WAVVY_FAKE_YTDLP_LOG;
-    previousYoutubeCookiesPath = process.env.YTDLP_YOUTUBE_COOKIES_PATH;
-    previousGenericCookiesPath = process.env.YTDLP_COOKIES_PATH;
-    previousProxy = process.env.YTDLP_PROXY;
-    previousUserAgent = process.env.YTDLP_USER_AGENT;
-
-    await writeFile(
-      fakeYtDlpPath,
-      [
-        "#!/usr/bin/env node",
-        "const { copyFileSync, mkdirSync, appendFileSync } = require('node:fs');",
-        "const path = require('node:path');",
-        `const fixturePath = ${JSON.stringify(fixturePath)};`,
-        "const args = process.argv.slice(2);",
-        "const outputDir = args[args.indexOf('--paths') + 1];",
-        "const outputPath = path.join(outputDir, 'source.mp4');",
-        "mkdirSync(outputDir, { recursive: true });",
-        "copyFileSync(fixturePath, outputPath);",
-        "if (process.env.WAVVY_FAKE_YTDLP_LOG) {",
-        "  appendFileSync(process.env.WAVVY_FAKE_YTDLP_LOG, JSON.stringify(args) + '\\n');",
-        "}",
-        "console.log('Fixture Test Video');",
-        "console.log(outputPath);",
-      ].join("\n"),
-    );
-    await chmod(fakeYtDlpPath, 0o755);
-
-    process.env.YTDLP_PATH = fakeYtDlpPath;
-    process.env.WAVVY_FAKE_YTDLP_LOG = fakeYtDlpLogPath;
-  });
-
-  afterAll(async () => {
-    if (previousYtDlpPath === undefined) {
-      delete process.env.YTDLP_PATH;
-    } else {
-      process.env.YTDLP_PATH = previousYtDlpPath;
-    }
-
-    if (previousFakeLogPath === undefined) {
-      delete process.env.WAVVY_FAKE_YTDLP_LOG;
-    } else {
-      process.env.WAVVY_FAKE_YTDLP_LOG = previousFakeLogPath;
-    }
-
-    restoreEnv("YTDLP_YOUTUBE_COOKIES_PATH", previousYoutubeCookiesPath);
-    restoreEnv("YTDLP_COOKIES_PATH", previousGenericCookiesPath);
-    restoreEnv("YTDLP_PROXY", previousProxy);
-    restoreEnv("YTDLP_USER_AGENT", previousUserAgent);
-
-    await rm(tempDir, { force: true, recursive: true });
-    await rm(path.join(process.cwd(), ".local", "imports", "test-ytdlp"), {
+  afterEach(async () => {
+    globalThis.fetch = originalFetch;
+    restoreEnv(originalEnv);
+    await rm(path.join(process.cwd(), ".local", "imports", "test-direct"), {
       force: true,
       recursive: true,
     });
   });
 
-  it("keeps yt-dlp downloads mobile-playable and below source display needs", () => {
-    const args = buildYtDlpArgs("https://www.youtube.com/watch?v=test", "/tmp");
-
-    expect(args).toContain("--merge-output-format");
-    expect(args).toContain("--remux-video");
-    expect(args).toContain("--format");
-    expect(args).toContain(mobilePlayableFormat);
-    expect(args).toContain("--js-runtimes");
-    expect(args).toContain("node");
-    expect(args).toContain("--retries");
-    expect(args).toContain("--fragment-retries");
-    expect(args).toContain("--socket-timeout");
-    expect(mobilePlayableFormat).toContain("vcodec^=avc1");
-    expect(mobilePlayableFormat).toContain("height<=720");
+  it("only treats direct media as locally downloadable", () => {
+    expect(canDownloadProvider("direct-audio")).toBe(true);
+    expect(canDownloadProvider("direct-video")).toBe(true);
+    expect(canDownloadProvider("youtube")).toBe(false);
+    expect(canDownloadProvider("instagram")).toBe(false);
+    expect(canDownloadProvider("tiktok")).toBe(false);
+    expect(canDownloadProvider("facebook")).toBe(false);
   });
 
-  it("adds provider cookies and optional network controls to yt-dlp", () => {
-    process.env.YTDLP_YOUTUBE_COOKIES_PATH = "/secrets/youtube-cookies.txt";
-    process.env.YTDLP_COOKIES_PATH = "/secrets/generic-cookies.txt";
-    process.env.YTDLP_PROXY = "http://proxy.example:8080";
-    process.env.YTDLP_USER_AGENT = "WavvyDownloader/1.0";
+  it("downloads direct media through fetch for local processing", async () => {
+    const fixture = await readFile(fixturePath);
 
-    const youtubeArgs = buildYtDlpArgs(
-      "https://www.youtube.com/watch?v=test",
-      "/tmp",
-    );
-    const instagramArgs = buildYtDlpArgs(
-      "https://www.instagram.com/reel/ABC123/",
-      "/tmp",
-    );
+    globalThis.fetch = vi.fn(async () => {
+      return new Response(fixture, {
+        headers: {
+          "content-type": "video/mp4",
+        },
+      });
+    }) as typeof fetch;
 
-    expect(youtubeArgs).toContain("--cookies");
-    expect(youtubeArgs).toContain("/secrets/youtube-cookies.txt");
-    expect(youtubeArgs).toContain("--proxy");
-    expect(youtubeArgs).toContain("http://proxy.example:8080");
-    expect(youtubeArgs).toContain("--user-agent");
-    expect(youtubeArgs).toContain("WavvyDownloader/1.0");
-    expect(instagramArgs).toContain("/secrets/generic-cookies.txt");
+    const downloaded = await downloadSourceMedia({
+      submissionId: "test-direct/video",
+      url: "https://example.com/source.mp4",
+    });
+    const stats = await stat(downloaded.absolutePath);
+
+    expect(downloaded).toMatchObject({
+      provider: "direct-video",
+      originalUrl: "https://example.com/source.mp4",
+      objectKey: "local/imports/test-direct/video/source.mp4",
+      filename: "source.mp4",
+      downloader: "fetch",
+    });
+    expect(stats.size).toBe(fixture.byteLength);
   });
 
-  it.each(supportedYtDlpProviders)(
-    "downloads %s URLs through yt-dlp",
-    async (provider) => {
-      expect(canDownloadProvider(provider)).toBe(true);
+  it("resolves provider media through RapidAPI when configured", async () => {
+    process.env.RAPIDAPI_KEY = "test-key";
+    process.env.RAPIDAPI_VIDEO_DOWNLOADER_HOST =
+      "stale-global-host.example.com";
 
-      const downloaded = await downloadSourceMedia({
-        submissionId: `test-ytdlp/${provider}`,
-        url: supportedUrls[provider],
-      });
-      const fixtureStats = await stat(fixturePath);
-      const downloadedStats = await stat(downloaded.absolutePath);
-      const loggedCalls = (await readFile(fakeYtDlpLogPath, "utf8"))
-        .trim()
-        .split("\n")
-        .map((line) => JSON.parse(line) as string[]);
-      const lastCall = loggedCalls.at(-1) ?? [];
+    globalThis.fetch = vi.fn(async (input) => {
+      const requestUrl = new URL(String(input));
 
-      expect(downloaded).toMatchObject({
-        provider,
-        originalUrl: supportedUrls[provider],
-        objectKey: `local/imports/test-ytdlp/${provider}/source.mp4`,
-        filename: "source.mp4",
-        title: "Fixture Test Video",
-        downloader: "yt-dlp",
+      expect(requestUrl.hostname).toBe(
+        "social-media-video-downloader.p.rapidapi.com",
+      );
+      expect(requestUrl.pathname).toBe("/instagram/v3/media/post/details");
+      expect(requestUrl.searchParams.get("shortcode")).toBe("ABC123");
+
+      return Response.json({
+        title: "Funny Reel",
+        caption: "Funny Reel #No #Laughing #No",
+        contents: [
+          {
+            videos: [
+              {
+                url: "https://cdn.example.com/reel.mp4",
+                metadata: {
+                  width: 720,
+                  height: 1280,
+                },
+              },
+            ],
+          },
+        ],
       });
-      expect(downloadedStats.size).toBe(fixtureStats.size);
-      expect(lastCall).toContain("--format");
-      expect(lastCall).toContain(mobilePlayableFormat);
-      expect(lastCall).toContain("before_dl:%(title)s");
-      expect(lastCall).toContain("after_move:%(filepath)s");
-      expect(lastCall).toContain(supportedUrls[provider]);
-    },
-  );
+    }) as typeof fetch;
+
+    expect(canResolveWithRapidApi("instagram")).toBe(true);
+
+    const resolved = await resolveRapidApiMedia({
+      provider: "instagram",
+      url: "https://www.instagram.com/reel/ABC123/",
+    });
+
+    expect(resolved).toMatchObject({
+      provider: "instagram",
+      mediaUrl: "https://cdn.example.com/reel.mp4",
+      filename: "reel.mp4",
+      title: "Funny Reel",
+      tags: ["no", "laughing"],
+      downloader: "rapidapi",
+      endpoint: "/instagram/v3/media/post/details",
+      host: "social-media-video-downloader.p.rapidapi.com",
+    });
+  });
+
+  it("uses Instagram caption metadata for the title and tags", async () => {
+    process.env.RAPIDAPI_KEY = "test-key";
+
+    globalThis.fetch = vi.fn(async (input) => {
+      const requestUrl = new URL(String(input));
+
+      expect(requestUrl.hostname).toBe(
+        "social-media-video-downloader.p.rapidapi.com",
+      );
+      expect(requestUrl.pathname).toBe("/instagram/v3/media/post/details");
+      expect(requestUrl.searchParams.get("shortcode")).toBe("DbRjqdjDht7");
+
+      return Response.json({
+        metadata: {
+          title:
+            "Anthropic has a fix for the most useless sentence in AI: the model doesn't follow instructions. #ai #anthropic #claude #evals #aiengineering",
+        },
+        links: [
+          "https://www.instagram.com/explore/tags/ai/",
+          "https://www.instagram.com/explore/tags/anthropic/",
+          "https://www.instagram.com/explore/tags/claude/",
+          "https://www.instagram.com/explore/tags/evals/",
+          "https://www.instagram.com/explore/tags/aiengineering/",
+        ],
+        contents: [
+          {
+            audios: [
+              {
+                url: "https://cdn.example.com/anthropic-audio.mp4",
+                mimeType: "audio/mp4",
+              },
+            ],
+            videos: [
+              {
+                url: "https://cdn.example.com/anthropic.mp4",
+                mimeType: "video/mp4",
+              },
+            ],
+          },
+        ],
+      });
+    }) as typeof fetch;
+
+    const resolved = await resolveRapidApiMedia({
+      provider: "instagram",
+      url: "https://www.instagram.com/reels/DbRjqdjDht7/",
+    });
+
+    expect(resolved).toMatchObject({
+      provider: "instagram",
+      mediaUrl: "https://cdn.example.com/anthropic.mp4",
+      title: "Anthropic has a fix",
+      tags: ["ai", "anthropic", "claude", "evals", "aiengineering"],
+    });
+  });
+
+  it("resolves YouTube media through SaveNow when configured", async () => {
+    delete process.env.RAPIDAPI_KEY;
+    delete process.env.RAPIDAPI_VIDEO_DOWNLOADER_KEY;
+    process.env.VIDEO_DOWNLOAD_API_KEY = "test-savenow-key";
+
+    expect(canResolveWithRapidApi("youtube")).toBe(false);
+    expect(canResolveWithProviderApi("youtube")).toBe(true);
+
+    globalThis.fetch = vi.fn(async (input) => {
+      const requestUrl = new URL(String(input));
+
+      if (requestUrl.pathname === "/ajax/download.php") {
+        expect(requestUrl.hostname).toBe("p.savenow.to");
+        expect(requestUrl.searchParams.get("url")).toBe(
+          "https://www.youtube.com/watch?v=YV9I89ndkKY",
+        );
+        expect(requestUrl.searchParams.get("format")).toBe("360");
+        expect(requestUrl.searchParams.get("apikey")).toBe("test-savenow-key");
+        expect(requestUrl.searchParams.get("no_merge")).toBe("0");
+
+        return Response.json({
+          id: "job-1",
+          title: "YouTube source title",
+        });
+      }
+
+      expect(requestUrl.pathname).toBe("/api/progress");
+      expect(requestUrl.searchParams.get("id")).toBe("job-1");
+
+      return Response.json({
+        progress: 1000,
+        download_url: "https://cdn.savenow.example.com/source-360.mp4",
+      });
+    }) as typeof fetch;
+
+    const resolved = await resolveRapidApiMedia({
+      provider: "youtube",
+      url: "https://www.youtube.com/watch?v=YV9I89ndkKY",
+    });
+
+    expect(resolved).toMatchObject({
+      provider: "youtube",
+      mediaUrl: "https://cdn.savenow.example.com/source-360.mp4",
+      filename: "source-360.mp4",
+      title: "YouTube source title",
+      downloader: "savenow",
+      host: "p.savenow.to",
+      endpoint: "/ajax/download.php",
+    });
+  });
+
+  it("uses Social Media Video Downloader for Facebook URLs", async () => {
+    process.env.RAPIDAPI_KEY = "test-key";
+
+    globalThis.fetch = vi.fn(async (input) => {
+      const requestUrl = new URL(String(input));
+
+      expect(requestUrl.hostname).toBe(
+        "social-media-video-downloader.p.rapidapi.com",
+      );
+      expect(requestUrl.pathname).toBe("/facebook/v3/post/details");
+      expect(requestUrl.searchParams.get("url")).toBe(
+        "https://www.facebook.com/watch/?v=123",
+      );
+
+      return Response.json({
+        title: "Facebook clip",
+        description: "This one got me #Wow #Angry",
+        video: "https://cdn.example.com/facebook-source.mp4",
+      });
+    }) as typeof fetch;
+
+    expect(canResolveWithRapidApi("facebook")).toBe(true);
+
+    const resolved = await resolveRapidApiMedia({
+      provider: "facebook",
+      url: "https://www.facebook.com/watch/?v=123",
+    });
+
+    expect(resolved).toMatchObject({
+      provider: "facebook",
+      mediaUrl: "https://cdn.example.com/facebook-source.mp4",
+      filename: "facebook-source.mp4",
+      title: "Facebook clip",
+      tags: ["wow", "angry"],
+      host: "social-media-video-downloader.p.rapidapi.com",
+      endpoint: "/facebook/v3/post/details",
+    });
+  });
+
+  it("uses a cleaned caption as title when no title is returned", async () => {
+    process.env.RAPIDAPI_KEY = "test-key";
+
+    globalThis.fetch = vi.fn(async () => {
+      return Response.json({
+        caption: "first line says it all #Funny\nsecond line",
+        hashtags: [{ name: "Reaction" }, { name: "#Funny" }],
+        video: "https://cdn.example.com/tiktok-source.mp4",
+      });
+    }) as typeof fetch;
+
+    const resolved = await resolveRapidApiMedia({
+      provider: "tiktok",
+      url: "https://www.tiktok.com/@scout2015/video/6718335390845095173",
+    });
+
+    expect(resolved).toMatchObject({
+      provider: "tiktok",
+      title: "first line says it all",
+      tags: ["reaction", "funny"],
+    });
+  });
+
+  it("ignores TikTok caption URLs when choosing preview media", async () => {
+    process.env.RAPIDAPI_KEY = "test-key";
+
+    globalThis.fetch = vi.fn(async () => {
+      return Response.json({
+        contents: [
+          {
+            audios: [
+              {
+                url: "https://v16m.tiktokcdn-us.com/audio/video/tos/source",
+                mimeType: "audio/mp4",
+              },
+            ],
+            videos: [
+              {
+                url: "https://edge-api-v3.smvd.xyz/rproxy/video-source",
+                mimeType: "video/mp4",
+              },
+            ],
+          },
+        ],
+        metadata: {
+          additionalData: {
+            video: {
+              claInfo: {
+                captionInfos: [
+                  {
+                    url: "https://v16m-webapp.tiktokcdn-us.com/captions/video-path/?format=webvtt",
+                  },
+                ],
+              },
+              subtitleInfos: [
+                {
+                  Url: "https://www.tiktok.com/aweme/v1/play/?format=webvtt",
+                },
+              ],
+            },
+          },
+        },
+      });
+    }) as typeof fetch;
+
+    const resolved = await resolveRapidApiMedia({
+      provider: "tiktok",
+      url: "https://www.tiktok.com/@courtroomside/video/7586765631983242516",
+    });
+
+    expect(resolved).toMatchObject({
+      provider: "tiktok",
+      mediaUrl: "https://edge-api-v3.smvd.xyz/rproxy/video-source",
+      contentType: "video/mp4",
+    });
+  });
+
+  it("falls back to the TikTok-specific API when the primary returns no media", async () => {
+    process.env.RAPIDAPI_KEY = "test-key";
+    const seenHosts: string[] = [];
+
+    globalThis.fetch = vi.fn(async (input) => {
+      const requestUrl = new URL(String(input));
+      seenHosts.push(requestUrl.hostname);
+
+      if (
+        requestUrl.hostname === "social-media-video-downloader.p.rapidapi.com"
+      ) {
+        return Response.json({ message: "No video available" });
+      }
+
+      expect(requestUrl.hostname).toBe(
+        "tiktok-downloader-download-tiktok-videos-without-watermark.p.rapidapi.com",
+      );
+      expect(requestUrl.pathname).toBe("/rich_response/index");
+      expect(requestUrl.searchParams.get("url")).toBe(
+        "https://www.tiktok.com/@scout2015/video/6718335390845095173",
+      );
+
+      return Response.json({
+        video: "https://cdn.example.com/tiktok-source.mp4",
+      });
+    }) as typeof fetch;
+
+    const resolved = await resolveRapidApiMedia({
+      provider: "tiktok",
+      url: "https://www.tiktok.com/@scout2015/video/6718335390845095173",
+    });
+
+    expect(seenHosts).toEqual([
+      "social-media-video-downloader.p.rapidapi.com",
+      "tiktok-downloader-download-tiktok-videos-without-watermark.p.rapidapi.com",
+    ]);
+    expect(resolved).toMatchObject({
+      provider: "tiktok",
+      mediaUrl: "https://cdn.example.com/tiktok-source.mp4",
+      filename: "tiktok-source.mp4",
+      host: "tiktok-downloader-download-tiktok-videos-without-watermark.p.rapidapi.com",
+      endpoint: "/rich_response/index",
+    });
+  });
+
+  it("does not resolve provider media without RapidAPI configuration", () => {
+    delete process.env.RAPIDAPI_KEY;
+    delete process.env.RAPIDAPI_VIDEO_DOWNLOADER_KEY;
+    delete process.env.VIDEO_DOWNLOAD_API_KEY;
+    delete process.env.SAVENOW_API_KEY;
+
+    expect(canResolveWithRapidApi("instagram")).toBe(false);
+    expect(canResolveWithProviderApi("youtube")).toBe(false);
+  });
 });
 
-function restoreEnv(key: string, value: string | undefined) {
-  if (value === undefined) {
-    delete process.env[key];
-    return;
-  }
+function snapshotEnv(keys: string[]) {
+  return Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+}
 
-  process.env[key] = value;
+function restoreEnv(snapshot: Record<string, string | undefined>) {
+  for (const [key, value] of Object.entries(snapshot)) {
+    if (value === undefined) {
+      delete process.env[key];
+      continue;
+    }
+
+    process.env[key] = value;
+  }
 }

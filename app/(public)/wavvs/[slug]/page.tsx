@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 
 import { SiteHeader } from "@/components/layout/site-header";
 import { WavvDetail } from "@/components/waves/wave-detail";
-import { getDemoWavvSlugs } from "@/data/demo-waves";
 import { getWavvBySlug } from "@/server/repositories/waves";
 
 type WavvPageProps = {
@@ -12,9 +11,7 @@ type WavvPageProps = {
   }>;
 };
 
-export function generateStaticParams() {
-  return getDemoWavvSlugs().map((slug) => ({ slug }));
-}
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,

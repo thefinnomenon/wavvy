@@ -13,19 +13,19 @@ export async function AdminShell({ children }: { children: React.ReactNode }) {
       <main className="mx-auto grid min-h-screen w-full max-w-md content-center gap-6 px-4 py-10 sm:px-6">
         <div>
           <p className="text-sm font-black text-[#13ac87]">Internal tools</p>
-          <h1 className="mt-2 text-4xl font-black tracking-normal text-foreground">
+          <h1 className="text-foreground mt-2 text-4xl font-black tracking-normal">
             Admin password
           </h1>
-          <p className="mt-3 leading-7 text-muted-foreground">
+          <p className="text-muted-foreground mt-3 leading-7">
             Enter the temporary admin password to use ingestion and review tools
             without signing in.
           </p>
         </div>
         <form
           action={unlockAdmin}
-          className="grid gap-3 rounded-[8px] border border-border bg-card p-4 text-card-foreground shadow-sm"
+          className="border-border bg-card text-card-foreground grid gap-3 rounded-[8px] border p-4 shadow-sm"
         >
-          <label className="grid gap-2 text-sm font-bold text-card-foreground">
+          <label className="text-card-foreground grid gap-2 text-sm font-bold">
             Password
             <Input
               name="password"
@@ -34,9 +34,7 @@ export async function AdminShell({ children }: { children: React.ReactNode }) {
               required
             />
           </label>
-          <Button type="submit">
-            Unlock admin
-          </Button>
+          <Button type="submit">Unlock admin</Button>
         </form>
       </main>
     );
@@ -59,7 +57,7 @@ export async function AdminShell({ children }: { children: React.ReactNode }) {
           <Link
             key={href}
             href={href}
-            className="rounded-full border border-border bg-card px-3 py-2 text-card-foreground transition-colors hover:bg-muted"
+            className="border-border bg-card text-card-foreground hover:bg-muted rounded-full border px-3 py-2 transition-colors"
           >
             {label}
           </Link>
@@ -67,7 +65,7 @@ export async function AdminShell({ children }: { children: React.ReactNode }) {
         <form action={lockAdmin}>
           <button
             type="submit"
-            className="cursor-pointer rounded-full border border-border bg-card px-3 py-2 text-muted-foreground transition-colors hover:bg-muted"
+            className="border-border bg-card text-muted-foreground hover:bg-muted cursor-pointer rounded-full border px-3 py-2 transition-colors"
           >
             Lock
           </button>

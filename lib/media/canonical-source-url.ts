@@ -19,7 +19,9 @@ export function canonicalSourceUrl(input: string) {
   for (const key of [...url.searchParams.keys()]) {
     if (
       trackingParams.has(key.toLowerCase()) ||
-      trackingParamPrefixes.some((prefix) => key.toLowerCase().startsWith(prefix))
+      trackingParamPrefixes.some((prefix) =>
+        key.toLowerCase().startsWith(prefix),
+      )
     ) {
       url.searchParams.delete(key);
     }

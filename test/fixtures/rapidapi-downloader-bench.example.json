@@ -1,0 +1,271 @@
+{
+  "candidates": [
+    {
+      "id": "social-media-video-downloader",
+      "name": "Social Media Video Downloader",
+      "host": "social-media-video-downloader.p.rapidapi.com",
+      "rapidApiUrl": "https://rapidapi.com/emmanueldavidyou/api/social-media-video-downloader",
+      "enabled": true,
+      "method": "GET",
+      "request": "query",
+      "urlParamByProvider": {
+        "youtube": "videoId",
+        "instagram": "shortcode",
+        "tiktok": "url",
+        "facebook": "url"
+      },
+      "urlValueByProvider": {
+        "youtube": "{videoId}",
+        "instagram": "{shortcode}",
+        "tiktok": "{url}",
+        "facebook": "{url}"
+      },
+      "endpointByProvider": {
+        "youtube": "/youtube/v3/video/details",
+        "instagram": "/instagram/v3/media/post/details",
+        "tiktok": "/tiktok/v3/post/details",
+        "facebook": "/facebook/v3/post/details"
+      },
+      "fieldsByProvider": {
+        "youtube": {
+          "urlAccess": "proxied",
+          "fields": "contents.videos,contents.audios,contents.renderableVideos,metadata"
+        }
+      },
+      "supportedProviders": ["youtube", "tiktok", "instagram", "facebook"],
+      "notes": "Production primary for TikTok/Facebook and fallback for Instagram. Per-platform endpoints; no X route configured. RapidAPI listing shows free, $8.80, $35.50, and $106 monthly tiers."
+    },
+    {
+      "id": "youtube-media-downloader",
+      "name": "YouTube Media Downloader",
+      "host": "youtube-media-downloader.p.rapidapi.com",
+      "rapidApiUrl": "https://rapidapi.com/DataFanatic/api/youtube-media-downloader",
+      "enabled": true,
+      "method": "GET",
+      "endpoint": "/v2/video/details",
+      "request": "query",
+      "urlParam": "videoId",
+      "urlValue": "{videoId}",
+      "fields": {
+        "urlAccess": "normal",
+        "videos": "auto",
+        "audios": "auto"
+      },
+      "supportedProviders": ["youtube"],
+      "notes": "Production primary for YouTube. RapidAPI listing shows free, $12, $24, and $72 monthly tiers."
+    },
+    {
+      "id": "tiktok-7scorp-no-watermark",
+      "name": "Download TikTok Videos without watermark",
+      "host": "tiktok-downloader-download-tiktok-videos-without-watermark.p.rapidapi.com",
+      "rapidApiUrl": "https://rapidapi.com/7scorp-7scorp-default/api/tiktok-downloader-download-tiktok-videos-without-watermark",
+      "enabled": true,
+      "method": "GET",
+      "endpoint": "/rich_response/index",
+      "request": "query",
+      "urlParam": "url",
+      "supportedProviders": ["tiktok"],
+      "notes": "Production fallback for TikTok. RapidAPI listing shows free, $3.50, $33, and $60 monthly tiers."
+    },
+    {
+      "id": "instagram-stories-videos4",
+      "name": "Download Instagram Stories - Videos",
+      "host": "instagram-downloader-download-instagram-stories-videos4.p.rapidapi.com",
+      "rapidApiUrl": "https://rapidapi.com/safesite15/api/instagram-downloader-download-instagram-stories-videos4",
+      "enabled": true,
+      "method": "GET",
+      "endpoint": "/convert",
+      "request": "query",
+      "urlParam": "url",
+      "supportedProviders": ["instagram"],
+      "notes": "Production primary for Instagram. RapidAPI listing shows free, $5.99, $12.99, and $280 monthly tiers."
+    },
+    {
+      "id": "best-all-in-one-video-downloader",
+      "name": "Best All In One Video Downloader",
+      "host": "best-all-in-one-video-downloader.p.rapidapi.com",
+      "rapidApiUrl": "https://rapidapi.com/skdeveloper/api/best-all-in-one-video-downloader",
+      "enabled": true,
+      "method": "POST",
+      "endpoint": "/index.php",
+      "request": "form",
+      "urlParam": "url",
+      "supportedProviders": [
+        "youtube",
+        "tiktok",
+        "instagram",
+        "facebook",
+        "twitter"
+      ],
+      "notes": "All-in-one candidate. RapidAPI listing shows free, $12.99, $59.99, and $199.99 monthly tiers."
+    },
+    {
+      "id": "popular-video-downloader",
+      "name": "Popular Video Downloader",
+      "host": "popular-video-downloader.p.rapidapi.com",
+      "rapidApiUrl": "https://rapidapi.com/webcracking/api/popular-video-downloader",
+      "enabled": true,
+      "method": "POST",
+      "endpointByProvider": {
+        "youtube": "/general",
+        "tiktok": "/general",
+        "facebook": "/general",
+        "instagram": "/premium",
+        "twitter": "/premium"
+      },
+      "request": "form",
+      "urlParam": "url",
+      "supportedProviders": [
+        "youtube",
+        "tiktok",
+        "instagram",
+        "facebook",
+        "twitter"
+      ],
+      "notes": "All-in-one candidate with separate general and premium routes. RapidAPI listing shows free, $15, $25, and $50 monthly tiers."
+    },
+    {
+      "id": "all-video-downloader1",
+      "name": "All Video Downloader",
+      "host": "all-video-downloader1.p.rapidapi.com",
+      "rapidApiUrl": "https://rapidapi.com/andryerics/api/all-video-downloader1",
+      "enabled": true,
+      "method": "POST",
+      "endpoint": "/all",
+      "request": "form",
+      "urlParam": "url",
+      "fields": {
+        "options": "{\"maxHeight\":720}"
+      },
+      "supportedProviders": [
+        "youtube",
+        "tiktok",
+        "instagram",
+        "facebook",
+        "twitter"
+      ],
+      "notes": "All-in-one endpoint. RapidAPI listing shows free, $10, $20, and $50 monthly tiers."
+    },
+    {
+      "id": "all-social-media-video-downloader",
+      "name": "All Social Media Video Downloader",
+      "host": "all-social-media-video-downloader.p.rapidapi.com",
+      "rapidApiUrl": "https://rapidapi.com/keepsaveitapi/api/all-social-media-video-downloader",
+      "enabled": true,
+      "method": "POST",
+      "endpoint": "/",
+      "request": "form",
+      "urlParam": "url",
+      "supportedProviders": [
+        "youtube",
+        "tiktok",
+        "instagram",
+        "facebook",
+        "twitter"
+      ],
+      "notes": "All-in-one candidate. RapidAPI listing shows free, $15, $55, and $99 monthly tiers. Verify endpoint shape in the RapidAPI console."
+    },
+    {
+      "id": "saverapi-all-in-one",
+      "name": "SaverAPI All in one downloader api",
+      "host": "saverapi.net",
+      "auth": "x-api-key",
+      "apiKeyEnv": "SAVERAPI_KEY",
+      "rapidApiUrl": "https://saverapi.net/docs/all-in-one-downloader-api",
+      "enabled": false,
+      "method": "GET",
+      "endpoint": "/api/all-in-one-downloader-api",
+      "request": "query",
+      "urlParam": "url",
+      "supportedProviders": [
+        "youtube",
+        "tiktok",
+        "instagram",
+        "facebook",
+        "twitter"
+      ],
+      "notes": "Non-RapidAPI all-in-one candidate. Docs list x-api-key auth and 1.5 credits per request; homepage says free plan includes 1,000 requests per month."
+    },
+    {
+      "id": "youtube-video-download-api",
+      "name": "YouTube Video Download API",
+      "host": "youtube-video-download-api.p.rapidapi.com",
+      "rapidApiUrl": "https://rapidapi.com/adityapandey217/api/youtube-video-download-api",
+      "enabled": false,
+      "method": "GET",
+      "endpoint": "/",
+      "request": "query",
+      "urlParam": "url",
+      "supportedProviders": ["youtube"],
+      "notes": "YouTube-specific fallback candidate. RapidAPI listing shows free, $1, and $3 tiers. Confirm endpoint details before enabling."
+    },
+    {
+      "id": "youtube-video-fast-downloader-24-7",
+      "name": "YouTube Video FAST Downloader 24/7",
+      "host": "youtube-video-fast-downloader-24-7.p.rapidapi.com",
+      "rapidApiUrl": "https://rapidapi.com/nikzeferis/api/youtube-video-fast-downloader-24-7",
+      "enabled": false,
+      "method": "GET",
+      "endpoint": "/download_short/{videoId}",
+      "request": "query",
+      "urlParam": null,
+      "fields": {
+        "quality": "247"
+      },
+      "supportedProviders": ["youtube"],
+      "notes": "YouTube-specific fallback candidate. RapidAPI listing shows free, $11.87, $24.76, and $74.39 monthly tiers. Confirm endpoint details before enabling."
+    }
+  ],
+  "samples": [
+    { "id": "youtube-01", "provider": "youtube", "url": "TODO" },
+    { "id": "youtube-02", "provider": "youtube", "url": "TODO" },
+    { "id": "youtube-03", "provider": "youtube", "url": "TODO" },
+    { "id": "youtube-04", "provider": "youtube", "url": "TODO" },
+    { "id": "youtube-05", "provider": "youtube", "url": "TODO" },
+    { "id": "youtube-06", "provider": "youtube", "url": "TODO" },
+    { "id": "youtube-07", "provider": "youtube", "url": "TODO" },
+    { "id": "youtube-08", "provider": "youtube", "url": "TODO" },
+    { "id": "youtube-09", "provider": "youtube", "url": "TODO" },
+    { "id": "youtube-10", "provider": "youtube", "url": "TODO" },
+    { "id": "tiktok-01", "provider": "tiktok", "url": "TODO" },
+    { "id": "tiktok-02", "provider": "tiktok", "url": "TODO" },
+    { "id": "tiktok-03", "provider": "tiktok", "url": "TODO" },
+    { "id": "tiktok-04", "provider": "tiktok", "url": "TODO" },
+    { "id": "tiktok-05", "provider": "tiktok", "url": "TODO" },
+    { "id": "tiktok-06", "provider": "tiktok", "url": "TODO" },
+    { "id": "tiktok-07", "provider": "tiktok", "url": "TODO" },
+    { "id": "tiktok-08", "provider": "tiktok", "url": "TODO" },
+    { "id": "tiktok-09", "provider": "tiktok", "url": "TODO" },
+    { "id": "tiktok-10", "provider": "tiktok", "url": "TODO" },
+    { "id": "instagram-01", "provider": "instagram", "url": "TODO" },
+    { "id": "instagram-02", "provider": "instagram", "url": "TODO" },
+    { "id": "instagram-03", "provider": "instagram", "url": "TODO" },
+    { "id": "instagram-04", "provider": "instagram", "url": "TODO" },
+    { "id": "instagram-05", "provider": "instagram", "url": "TODO" },
+    { "id": "instagram-06", "provider": "instagram", "url": "TODO" },
+    { "id": "instagram-07", "provider": "instagram", "url": "TODO" },
+    { "id": "instagram-08", "provider": "instagram", "url": "TODO" },
+    { "id": "instagram-09", "provider": "instagram", "url": "TODO" },
+    { "id": "instagram-10", "provider": "instagram", "url": "TODO" },
+    { "id": "twitter-01", "provider": "twitter", "url": "TODO" },
+    { "id": "twitter-02", "provider": "twitter", "url": "TODO" },
+    { "id": "twitter-03", "provider": "twitter", "url": "TODO" },
+    { "id": "twitter-04", "provider": "twitter", "url": "TODO" },
+    { "id": "twitter-05", "provider": "twitter", "url": "TODO" },
+    { "id": "twitter-06", "provider": "twitter", "url": "TODO" },
+    { "id": "twitter-07", "provider": "twitter", "url": "TODO" },
+    { "id": "twitter-08", "provider": "twitter", "url": "TODO" },
+    { "id": "twitter-09", "provider": "twitter", "url": "TODO" },
+    { "id": "twitter-10", "provider": "twitter", "url": "TODO" },
+    { "id": "facebook-01", "provider": "facebook", "url": "TODO" },
+    { "id": "facebook-02", "provider": "facebook", "url": "TODO" },
+    { "id": "facebook-03", "provider": "facebook", "url": "TODO" },
+    { "id": "facebook-04", "provider": "facebook", "url": "TODO" },
+    { "id": "facebook-05", "provider": "facebook", "url": "TODO" },
+    { "id": "facebook-06", "provider": "facebook", "url": "TODO" },
+    { "id": "facebook-07", "provider": "facebook", "url": "TODO" },
+    { "id": "facebook-08", "provider": "facebook", "url": "TODO" },
+    { "id": "facebook-09", "provider": "facebook", "url": "TODO" },
+    { "id": "facebook-10", "provider": "facebook", "url": "TODO" }
+  ]
+}

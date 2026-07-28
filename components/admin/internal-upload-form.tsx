@@ -312,7 +312,7 @@ export function InternalUploadForm() {
       },
       body: JSON.stringify({
         sourceUrl: readFormString(formData, "sourceUrl"),
-        sourcePreviewId: readFormString(formData, "sourcePreviewId"),
+        sourceObjectKey: readFormString(formData, "sourceObjectKey"),
         title: readFormString(formData, "title"),
         tags: parseTagInput(readFormString(formData, "tags")),
         startSeconds: readOptionalNumber(formData, "startSeconds"),
@@ -462,7 +462,7 @@ export function InternalUploadForm() {
                   setTags([]);
                   setMediaActions(null);
                 }}
-                placeholder="YouTube, TikTok, Facebook, X, Instagram, or direct media URL"
+                placeholder="YouTube, Instagram, TikTok, Facebook, or direct media URL"
                 className="pl-11"
               />
             </div>
@@ -484,6 +484,7 @@ export function InternalUploadForm() {
               previewState={previewState}
               setLinkedPreview={setLinkedPreview}
               setPreviewState={setPreviewState}
+              setTags={setTags}
               startSeconds={startSeconds}
               setStartSeconds={setStartSeconds}
               endSeconds={endSeconds}
@@ -503,55 +504,71 @@ export function InternalUploadForm() {
               disableActions={isSubmitting}
             />
 
-            <input type="hidden" name="title" value={submissionTitle} />
             <input
               type="hidden"
-              name="sourcePreviewId"
-              value={linkedPreview?.previewId ?? ""}
+              name="sourceObjectKey"
+              value={linkedPreview?.objectKey ?? ""}
             />
 
             {activeStep === "tags" ? (
-              <TagsInput
-                name="tags"
-                addOnPaste
-                blurBehavior="add"
-                delimiter=","
-                editable
-                max={12}
-                disabled={isSubmitting}
-                onValidate={isValidTag}
-                onValueChange={(nextTags) =>
-                  setTags(normalizeTagValues(nextTags))
-                }
-                value={tags}
-              >
-                {({ value }) => (
-                  <>
-                    <div className="grid gap-1">
-                      <TagsInputLabel>Tags</TagsInputLabel>
-                      <p className="text-muted-foreground text-sm font-semibold">
-                        Tags help people find your Wavv. Separate with commas to
-                        add multiple tags.
-                      </p>
-                    </div>
-                    <TagsInputList>
-                      {value.map((tag) => (
-                        <TagsInputItem key={tag} value={tag}>
-                          {tag}
-                        </TagsInputItem>
-                      ))}
-                      <TagsInputInput
-                        placeholder={
-                          value.length ? "Add tag" : "no, wow, angry, laughing"
-                        }
-                        autoComplete="off"
-                        disabled={isSubmitting}
-                        onKeyDown={handleTagInputKeyDown}
-                      />
-                    </TagsInputList>
-                  </>
-                )}
-              </TagsInput>
+              <div className="grid gap-4">
+                <label className="grid gap-2" htmlFor="title">
+                  <span className="text-muted-foreground text-sm font-black">
+                    Title
+                  </span>
+                  <Input
+                    key={submissionTitle}
+                    id="title"
+                    name="title"
+                    defaultValue={submissionTitle}
+                    disabled={isSubmitting}
+                  />
+                </label>
+
+                <TagsInput
+                  name="tags"
+                  addOnPaste
+                  blurBehavior="add"
+                  delimiter=","
+                  editable
+                  max={12}
+                  disabled={isSubmitting}
+                  onValidate={isValidTag}
+                  onValueChange={(nextTags) =>
+                    setTags(normalizeTagValues(nextTags))
+                  }
+                  value={tags}
+                >
+                  {({ value }) => (
+                    <>
+                      <div className="grid gap-1">
+                        <TagsInputLabel>Tags</TagsInputLabel>
+                        <p className="text-muted-foreground text-sm font-semibold">
+                          Tags help people find your Wavv. Separate with commas
+                          to add multiple tags.
+                        </p>
+                      </div>
+                      <TagsInputList>
+                        {value.map((tag) => (
+                          <TagsInputItem key={tag} value={tag}>
+                            {tag}
+                          </TagsInputItem>
+                        ))}
+                        <TagsInputInput
+                          placeholder={
+                            value.length
+                              ? "Add tag"
+                              : "no, wow, angry, laughing"
+                          }
+                          autoComplete="off"
+                          disabled={isSubmitting}
+                          onKeyDown={handleTagInputKeyDown}
+                        />
+                      </TagsInputList>
+                    </>
+                  )}
+                </TagsInput>
+              </div>
             ) : null}
           </>
         ) : null}
@@ -573,6 +590,7 @@ function MediaPreview({
   previewState,
   setLinkedPreview,
   setPreviewState,
+  setTags,
   startSeconds,
   setStartSeconds,
   endSeconds,
@@ -597,6 +615,7 @@ function MediaPreview({
   previewState: PreviewState;
   setLinkedPreview: Dispatch<SetStateAction<LinkedPreview | null>>;
   setPreviewState: Dispatch<SetStateAction<PreviewState>>;
+  setTags: Dispatch<SetStateAction<string[]>>;
   startSeconds: string;
   setStartSeconds: Dispatch<SetStateAction<string>>;
   endSeconds: string;
@@ -656,6 +675,7 @@ function MediaPreview({
             previewState={previewState}
             setLinkedPreview={setLinkedPreview}
             setPreviewState={setPreviewState}
+            setTags={setTags}
           />
         ) : null}
       </div>
@@ -700,11 +720,13 @@ function LinkedPreviewLoader({
   previewState,
   setLinkedPreview,
   setPreviewState,
+  setTags,
 }: {
   sourceUrl: string;
   previewState: PreviewState;
   setLinkedPreview: Dispatch<SetStateAction<LinkedPreview | null>>;
   setPreviewState: Dispatch<SetStateAction<PreviewState>>;
+  setTags: Dispatch<SetStateAction<string[]>>;
 }) {
   useEffect(() => {
     let isCancelled = false;
@@ -726,7 +748,7 @@ function LinkedPreviewLoader({
           }),
         });
         const result = (await readJsonResponse(response)) as
-          LinkedPreview | SourcePreviewPending | ErrorResponse;
+          LinkedPreview | ErrorResponse;
 
         if (!response.ok) {
           if (isCancelled) {
@@ -747,33 +769,22 @@ function LinkedPreviewLoader({
           return;
         }
 
-        if (!("mediaUrl" in result)) {
-          if (!("previewId" in result)) {
-            throw new Error("Preview could not be started.");
-          }
-
-          const readyPreview = await pollSourcePreview(
-            result.previewId,
-            () => isCancelled,
-          );
-
-          if (isCancelled) {
-            return;
-          }
-
-          setLinkedPreview(readyPreview);
-          setPreviewState({
-            status: "idle",
-            message: "",
-          });
-          return;
-        }
-
         if (isCancelled) {
           return;
         }
 
+        if (!("mediaUrl" in result)) {
+          throw new Error("Preview could not be loaded.");
+        }
+
         setLinkedPreview(result);
+        const suggestedTags = result.tags;
+
+        if (suggestedTags?.length) {
+          setTags((currentTags) =>
+            currentTags.length ? currentTags : normalizeTagValues(suggestedTags),
+          );
+        }
         setPreviewState({
           status: "idle",
           message: "",
@@ -798,7 +809,7 @@ function LinkedPreviewLoader({
     return () => {
       isCancelled = true;
     };
-  }, [setLinkedPreview, setPreviewState, sourceUrl]);
+  }, [setLinkedPreview, setPreviewState, setTags, sourceUrl]);
 
   return (
     <div className="grid justify-items-center gap-2">
@@ -816,45 +827,6 @@ function LinkedPreviewLoader({
       ) : null}
     </div>
   );
-}
-
-async function pollSourcePreview(
-  previewId: string,
-  isCancelled: () => boolean,
-) {
-  const timeoutAt = Date.now() + 10 * 60 * 1000;
-
-  while (!isCancelled()) {
-    const response = await fetch(`/api/admin/source-previews/${previewId}`);
-    const result = (await readJsonResponse(response)) as
-      LinkedPreview | SourcePreviewPending | ErrorResponse;
-
-    if (!response.ok) {
-      throw new Error(
-        "message" in result ? result.message : "Preview could not be loaded.",
-      );
-    }
-
-    if ("mediaUrl" in result) {
-      return result;
-    }
-
-    if ("status" in result && result.status === "FAILED") {
-      throw new Error(
-        "message" in result ? result.message : "Preview processing failed.",
-      );
-    }
-
-    if (Date.now() > timeoutAt) {
-      throw new Error(
-        "Preview processing is still running. Try again shortly.",
-      );
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-  }
-
-  throw new Error("Preview request was cancelled.");
 }
 
 function MediaScrubber({
@@ -1921,8 +1893,7 @@ function isValidMediaSource(input: string) {
     provider === "youtube" ||
     provider === "tiktok" ||
     provider === "instagram" ||
-    provider === "facebook" ||
-    provider === "twitter"
+    provider === "facebook"
   );
 }
 
@@ -2013,22 +1984,16 @@ function toTitleCase(value: string) {
 }
 
 type LinkedPreview = {
-  previewId: string;
+  objectKey: string;
   provider: string;
   filename: string;
   title?: string;
+  tags?: string[];
   sizeBytes: number;
   durationSeconds?: number;
   contentType: string;
   sourceUrl?: string;
   mediaUrl: string;
-};
-
-type SourcePreviewPending = {
-  previewId: string;
-  provider: string;
-  status: "QUEUED" | "PROCESSING" | "FAILED" | "EXPIRED";
-  message?: string;
 };
 
 type UploadIntentResponse = {

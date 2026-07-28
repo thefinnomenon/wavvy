@@ -11,7 +11,7 @@ describe("upload workflow", () => {
     const canTrimSource = canTrimUploadSource({
       hasFilePreview: false,
       hasLinkedPreview: false,
-      sourceProvider: "youtube",
+      sourceProvider: "instagram",
       previewUnavailable: false,
     });
 
@@ -54,7 +54,7 @@ describe("upload workflow", () => {
       canTrimUploadSource({
         hasFilePreview: false,
         hasLinkedPreview: false,
-        sourceProvider: "youtube",
+        sourceProvider: "instagram",
         previewUnavailable: true,
       }),
     ).toBe(false);

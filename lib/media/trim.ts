@@ -1,5 +1,6 @@
 export const MAX_TRIM_SECONDS = 10;
 export const MIN_TRIM_SECONDS = 1;
+const TRIM_VALIDATION_EPSILON_SECONDS = 0.001;
 
 export function validateTrimRange(input: {
   startSeconds?: number;
@@ -13,11 +14,13 @@ export function validateTrimRange(input: {
     return "Trim end must be after trim start.";
   }
 
-  if (input.endSeconds - input.startSeconds < MIN_TRIM_SECONDS) {
+  const durationSeconds = input.endSeconds - input.startSeconds;
+
+  if (durationSeconds < MIN_TRIM_SECONDS - TRIM_VALIDATION_EPSILON_SECONDS) {
     return `Trim selection must be at least ${MIN_TRIM_SECONDS} second.`;
   }
 
-  if (input.endSeconds - input.startSeconds > MAX_TRIM_SECONDS) {
+  if (durationSeconds > MAX_TRIM_SECONDS + TRIM_VALIDATION_EPSILON_SECONDS) {
     return `Trim selection must be ${MAX_TRIM_SECONDS} seconds or less.`;
   }
 

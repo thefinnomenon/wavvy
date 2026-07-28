@@ -37,29 +37,68 @@ demo Wavvs and local fixture media at `public/media/demo-reaction.mp3` and
 Local development uses the Homebrew Postgres service on `localhost:5432` with
 the connection string already present in `.env.example`.
 
-Platform media downloads use `yt-dlp` in local development. Install it with
-`brew install yt-dlp` or set `YTDLP_PATH` to the binary path. For provider URLs
-that trigger login or bot checks, export Netscape-format cookies and set the
-provider-specific `YTDLP_*_COOKIES_PATH` variables. See
-[`docs/provider-cookies.md`](docs/provider-cookies.md).
+Provider URL previews are acquired from the Next app before submission. Configure
+`VIDEO_DOWNLOAD_API_KEY` or `SAVENOW_API_KEY` for Video Download API / SaveNow
+YouTube imports. Configure `RAPIDAPI_VIDEO_DOWNLOADER_KEY` or `RAPIDAPI_KEY`
+after subscribing to the social provider APIs. The default routing is split by
+platform: YouTube uses SaveNow at 360p with merged audio/video, Instagram uses
+Download Instagram Stories - Videos, TikTok uses Social Media Video Downloader
+with a TikTok-specific fallback, and Facebook uses Social Media Video
+Downloader.
+
+The provider preview route calls RapidAPI synchronously, downloads the returned
+media URL, stores it under the temp preview prefix, and returns a ready preview
+to the upload UI. Cloud Run is not used for URL preview acquisition.
 
 Downloader coverage is split into fast deterministic tests and live integration
-tests. `npm run test` uses a fake `yt-dlp` executable to verify every supported
-provider path without depending on third-party uptime. To catch real platform
-breakage, configure public source URLs and run:
+tests. `npm run test` verifies provider adapter behavior without depending on
+third-party uptime. To catch real platform breakage, configure public source
+URLs and run:
 
 ```bash
 WAVVY_LIVE_YOUTUBE_URL="https://www.youtube.com/watch?v=..." \
 WAVVY_LIVE_TIKTOK_URL="https://www.tiktok.com/@.../video/..." \
 WAVVY_LIVE_FACEBOOK_URL="https://www.facebook.com/watch/?v=..." \
-WAVVY_LIVE_X_URL="https://x.com/.../status/..." \
 WAVVY_LIVE_INSTAGRAM_URL="https://www.instagram.com/reel/..." \
 npm run test:downloads:live
 ```
 
-That suite runs real `yt-dlp` downloads for YouTube, TikTok, Facebook, X/Twitter,
-and Instagram, then probes the downloaded media with `ffprobe`. It fails if any
-provider URL is missing or any live download breaks.
+That suite runs real source acquisitions for YouTube, TikTok, Facebook, and
+Instagram. It fails if any provider URL is missing or any live acquisition
+breaks.
+
+### RapidAPI downloader benchmark
+
+To compare provider APIs before choosing one, copy
+`test/fixtures/rapidapi-downloader-bench.example.json` to a local file, replace
+the `TODO` sample URLs with real public posts, and run:
+
+```bash
+RAPIDAPI_KEY="..." \
+RAPIDAPI_BENCH_CONFIG="test/fixtures/rapidapi-downloader-bench.local.json" \
+npm run bench:rapidapi-downloaders
+```
+
+The benchmark tries each enabled candidate against the configured URLs and
+writes a JSON report under `tmp/`. Each result records:
+
+- whether the provider returned a usable media URL
+- API latency
+- whether Wavvy can fetch the returned media URL server-side
+- whether the returned media URL includes permissive CORS headers, which matters
+  for a future browser-download-then-R2-upload flow
+
+The included candidate file has the current production candidates plus broader
+all-in-one options for comparison. Disabled candidates need endpoint details
+confirmed in the RapidAPI console before enabling. Keep `RAPIDAPI_KEY` in local
+env only; never put it in the JSON fixture.
+
+The current production routing is:
+
+- YouTube: Video Download API / SaveNow, `format=360`, no fallback
+- Instagram: `instagram-stories-videos4`
+- TikTok: `social-media-video-downloader`, fallback `tiktok-7scorp-no-watermark`
+- Facebook: `social-media-video-downloader`
 
 ## Local Worker
 
@@ -82,10 +121,10 @@ npm run docker:worker:build
 npm run docker:worker:next
 ```
 
-The Docker image includes Node, `yt-dlp`, `ffmpeg`, a bundled worker entrypoint,
-and the Prisma runtime. The image installs `yt-dlp` from PyPI pre-releases with
-the default extras and `curl-cffi` so platform fixes can land faster than Alpine
-package updates. It does not include the Next.js web dependency tree.
+The Docker image includes Node, `ffmpeg`, a bundled worker entrypoint, and the
+Prisma runtime. It does not include the Next.js web dependency tree or provider
+download tooling because source URL previews are acquired by the Next app before
+submission processing.
 `compose.worker.yml` mounts `.local` and defaults `DATABASE_URL` to
 `postgresql://finn@host.docker.internal:5432/wavvy?schema=public`. If your local
 Postgres setup needs a different container-visible connection string, set
@@ -106,8 +145,6 @@ variables are configured, it also executes the Cloud Run Job with
 - `CLOUD_RUN_PROCESSING_TASK_TIMEOUT` (optional, for example `900s`)
 - `GOOGLE_CLOUD_SERVICE_ACCOUNT_JSON` when not running with Google Application
   Default Credentials
-- Optional `YTDLP_*_COOKIES_PATH` variables for provider cookie files mounted
-  from Google Secret Manager
 
 Create or update the Cloud Run Job from the worker image:
 
@@ -121,11 +158,6 @@ gcloud run jobs create wavvy-process-submission \
   --set-env-vars R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
   --set-secrets R2_SECRET_ACCESS_KEY=R2_SECRET_ACCESS_KEY:latest
 ```
-
-When provider imports need cookies, create Secret Manager secrets from exported
-cookie files, mount them into the Cloud Run Job, and set the matching
-`YTDLP_*_COOKIES_PATH` variables. See
-[`docs/provider-cookies.md`](docs/provider-cookies.md).
 
 The service account used by the web app to trigger executions needs permission
 to run the job with overrides. Google documents the REST execution endpoint as
@@ -246,10 +278,10 @@ and configure R2 public/private access. `NEXT_PUBLIC_APP_URL` and
 - Internal `/admin/upload` ingestion form for local files and media links
 - Interactive upload/link preview scrubber for trim start/end selection
 - Direct-to-R2 internal file upload execution with local storage fallback
-- YouTube/TikTok/Facebook/Twitter/X/Instagram download execution through
-  `yt-dlp`
+- TikTok/Facebook/Instagram preview acquisition through configurable RapidAPI
+  provider adapters
 - Submission-to-processing job queue creation
-- Local worker command and Docker image with `yt-dlp` and `ffmpeg`
+- Local worker command and Docker image with `ffmpeg`
 - R2 storage abstraction and key helpers
 - Direct media provider classification
 - Upload validation
