@@ -323,7 +323,8 @@ async function resolveSaveNowYoutubeMedia(input: {
 function buildSaveNowDownloadRequest(sourceUrl: string) {
   const host = process.env.SAVENOW_HOST ?? saveNowHost;
   const baseUrl = process.env.SAVENOW_BASE_URL ?? `https://${host}`;
-  const endpoint = process.env.SAVENOW_DOWNLOAD_ENDPOINT ?? "/ajax/download.php";
+  const endpoint =
+    process.env.SAVENOW_DOWNLOAD_ENDPOINT ?? "/ajax/download.php";
   const url = new URL(endpoint, baseUrl);
 
   url.searchParams.set("url", sourceUrl);
@@ -772,11 +773,7 @@ function findByKeys(value: unknown, keys: string[]): unknown {
   return undefined;
 }
 
-function findAllByKeys(
-  value: unknown,
-  keys: string[],
-  output: unknown[] = [],
-) {
+function findAllByKeys(value: unknown, keys: string[], output: unknown[] = []) {
   if (!value || typeof value !== "object") {
     return output;
   }
@@ -920,10 +917,7 @@ function suggestedTitleFromPayload(payload: unknown, provider: MediaProvider) {
   }
 
   return caption
-    ? cleanTitle(
-        stripCaptionNoise(caption.split(/\r?\n/)[0] ?? ""),
-        titleLimit,
-      )
+    ? cleanTitle(stripCaptionNoise(caption.split(/\r?\n/)[0] ?? ""), titleLimit)
     : undefined;
 }
 

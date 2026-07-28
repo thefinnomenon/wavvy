@@ -48,6 +48,14 @@ export function WavvCoverCard({ wave, href, className }: WavvCoverCardProps) {
         />
       </div>
 
+      {href ? (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/65 via-black/30 to-transparent px-3 pt-10 pr-20 pb-4">
+          <p className="truncate text-sm font-bold text-white drop-shadow-sm">
+            {wave.title}
+          </p>
+        </div>
+      ) : null}
+
       <AudioShareButton
         media={media}
         iconOnly

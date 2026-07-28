@@ -782,7 +782,9 @@ function LinkedPreviewLoader({
 
         if (suggestedTags?.length) {
           setTags((currentTags) =>
-            currentTags.length ? currentTags : normalizeTagValues(suggestedTags),
+            currentTags.length
+              ? currentTags
+              : normalizeTagValues(suggestedTags),
           );
         }
         setPreviewState({

@@ -40,10 +40,10 @@ async function main() {
 
         const normalized = fetchInput(input, init);
 
-        return (undiciFetch(normalized.url, {
+        return undiciFetch(normalized.url, {
           ...normalized.init,
           dispatcher: proxyAgent,
-        } as Parameters<typeof undiciFetch>[1]) as unknown as Promise<Response>);
+        } as Parameters<typeof undiciFetch>[1]) as unknown as Promise<Response>;
       }
     : undefined;
 
@@ -70,8 +70,12 @@ async function main() {
     maxBytes: args.maxMb * 1024 * 1024,
   });
   const ffprobe = ffprobeFile(mediaPath);
-  const hasAudio = ffprobe.streams.some((stream) => stream.codec_type === "audio");
-  const hasVideo = ffprobe.streams.some((stream) => stream.codec_type === "video");
+  const hasAudio = ffprobe.streams.some(
+    (stream) => stream.codec_type === "audio",
+  );
+  const hasVideo = ffprobe.streams.some(
+    (stream) => stream.codec_type === "video",
+  );
   const report = {
     videoId,
     title: info.basic_info.title,
@@ -311,7 +315,7 @@ function ffprobeFile(filePath: string) {
     throw new Error(result.stderr || "ffprobe failed.");
   }
 
-  return JSON.parse(result.stdout || "{\"streams\":[]}") as {
+  return JSON.parse(result.stdout || '{"streams":[]}') as {
     streams: Array<{
       codec_type?: string;
       codec_name?: string;
