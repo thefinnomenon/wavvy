@@ -24,6 +24,9 @@ const createPreviewSchema = z.object({
   url: z.string().url(),
 });
 
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
 export async function POST(request: Request) {
   const user = await getAdminActorForRequest(request);
 
