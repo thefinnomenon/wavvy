@@ -29,6 +29,7 @@ describe("source media downloader", () => {
     "SAVENOW_API_KEY",
     "SAVENOW_YOUTUBE_FORMAT",
     "RAPIDAPI_INSTAGRAM_DOWNLOADER_HOST",
+    "RAPIDAPI_INSTAGRAM_FALLBACK_DOWNLOADER_HOST",
     "RAPIDAPI_TIKTOK_DOWNLOADER_HOST",
     "RAPIDAPI_TIKTOK_FALLBACK_DOWNLOADER_HOST",
     "RAPIDAPI_FACEBOOK_DOWNLOADER_HOST",
@@ -88,12 +89,10 @@ describe("source media downloader", () => {
       const requestUrl = new URL(String(input));
 
       expect(requestUrl.hostname).toBe(
-        "instagram-downloader-download-instagram-stories-videos4.p.rapidapi.com",
+        "social-media-video-downloader.p.rapidapi.com",
       );
-      expect(requestUrl.pathname).toBe("/convert");
-      expect(requestUrl.searchParams.get("url")).toBe(
-        "https://www.instagram.com/reel/ABC123/",
-      );
+      expect(requestUrl.pathname).toBe("/instagram/v3/media/post/details");
+      expect(requestUrl.searchParams.get("shortcode")).toBe("ABC123");
 
       return Response.json({
         title: "Funny Reel",
@@ -128,8 +127,64 @@ describe("source media downloader", () => {
       title: "Funny Reel",
       tags: ["no", "laughing"],
       downloader: "rapidapi",
-      endpoint: "/convert",
-      host: "instagram-downloader-download-instagram-stories-videos4.p.rapidapi.com",
+      endpoint: "/instagram/v3/media/post/details",
+      host: "social-media-video-downloader.p.rapidapi.com",
+    });
+  });
+
+  it("uses Instagram caption metadata for the title and tags", async () => {
+    process.env.RAPIDAPI_KEY = "test-key";
+
+    globalThis.fetch = vi.fn(async (input) => {
+      const requestUrl = new URL(String(input));
+
+      expect(requestUrl.hostname).toBe(
+        "social-media-video-downloader.p.rapidapi.com",
+      );
+      expect(requestUrl.pathname).toBe("/instagram/v3/media/post/details");
+      expect(requestUrl.searchParams.get("shortcode")).toBe("DbRjqdjDht7");
+
+      return Response.json({
+        metadata: {
+          title:
+            "Anthropic has a fix for the most useless sentence in AI: the model doesn't follow instructions. #ai #anthropic #claude #evals #aiengineering",
+        },
+        links: [
+          "https://www.instagram.com/explore/tags/ai/",
+          "https://www.instagram.com/explore/tags/anthropic/",
+          "https://www.instagram.com/explore/tags/claude/",
+          "https://www.instagram.com/explore/tags/evals/",
+          "https://www.instagram.com/explore/tags/aiengineering/",
+        ],
+        contents: [
+          {
+            audios: [
+              {
+                url: "https://cdn.example.com/anthropic-audio.mp4",
+                mimeType: "audio/mp4",
+              },
+            ],
+            videos: [
+              {
+                url: "https://cdn.example.com/anthropic.mp4",
+                mimeType: "video/mp4",
+              },
+            ],
+          },
+        ],
+      });
+    }) as typeof fetch;
+
+    const resolved = await resolveRapidApiMedia({
+      provider: "instagram",
+      url: "https://www.instagram.com/reels/DbRjqdjDht7/",
+    });
+
+    expect(resolved).toMatchObject({
+      provider: "instagram",
+      mediaUrl: "https://cdn.example.com/anthropic.mp4",
+      title: "Anthropic has a fix",
+      tags: ["ai", "anthropic", "claude", "evals", "aiengineering"],
     });
   });
 

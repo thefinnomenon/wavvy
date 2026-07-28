@@ -87,7 +87,7 @@ export async function* resolveRapidApiMediaCandidates(input: {
         continue;
       }
 
-      const title = suggestedTitleFromPayload(payload);
+      const title = suggestedTitleFromPayload(payload, input.provider);
       const tags = suggestedTagsFromPayload(payload);
       const contentType =
         candidate.mimeType ??
@@ -181,6 +181,18 @@ function buildRapidApiRequests(provider: MediaProvider, sourceUrl: string) {
     profile: defaultRequestForProvider(provider, sourceUrl),
   });
 
+  if (provider === "instagram") {
+    return [
+      primary,
+      buildRapidApiRequest({
+        provider,
+        sourceUrl,
+        profile: instagramFallbackRequest(sourceUrl),
+        envPrefix: "RAPIDAPI_INSTAGRAM_FALLBACK_DOWNLOADER",
+      }),
+    ];
+  }
+
   if (provider !== "tiktok") {
     return [primary];
   }
@@ -245,12 +257,12 @@ function defaultRequestForProvider(
 ): RapidApiRequestProfile {
   if (provider === "instagram") {
     return {
-      id: "instagram-stories-videos4",
-      host: instagramDownloaderHost,
+      id: "social-media-video-downloader",
+      host: socialMediaDownloaderHost,
       method: "GET",
-      endpoint: "/convert",
+      endpoint: "/instagram/v3/media/post/details",
       query: {
-        url: sourceUrl,
+        shortcode: instagramShortcode(sourceUrl),
       },
     };
   }
@@ -311,7 +323,7 @@ async function resolveSaveNowYoutubeMedia(input: {
     originalUrl: input.url,
     mediaUrl,
     filename: filenameForMediaUrl(mediaUrl, input.provider, contentType),
-    title: suggestedTitleFromPayload(payload),
+    title: suggestedTitleFromPayload(payload, input.provider),
     tags: suggestedTagsFromPayload(payload),
     contentType,
     sizeBytes: candidate.sizeBytes,
@@ -455,6 +467,18 @@ function tiktokFallbackRequest(sourceUrl: string): RapidApiRequestProfile {
     host: tiktokFallbackDownloaderHost,
     method: "GET",
     endpoint: "/rich_response/index",
+    query: {
+      url: sourceUrl,
+    },
+  };
+}
+
+function instagramFallbackRequest(sourceUrl: string): RapidApiRequestProfile {
+  return {
+    id: "instagram-stories-videos4",
+    host: instagramDownloaderHost,
+    method: "GET",
+    endpoint: "/convert",
     query: {
       url: sourceUrl,
     },
@@ -626,13 +650,16 @@ function scoreUrlCandidate(candidate: UrlCandidate) {
 
   if (haystack.includes(".mp4")) score += 40;
   if (haystack.includes("video")) score += 20;
+  if (haystack.includes("videos.")) score += 80;
   if (candidate.hasAudio) score += 80;
   if (candidate.hasAudio === false) score -= 80;
-  if (haystack.includes("mp4a")) score += 80;
   if (haystack.includes("download")) score += 15;
   if (haystack.includes("render")) score += 10;
   if (haystack.includes("redirector")) score += 10;
   if (haystack.includes("tunnel")) score += 10;
+  if (haystack.includes("audios.") || haystack.includes("audio/")) {
+    score -= 200;
+  }
   if (haystack.includes("thumbnail")) score -= 35;
   if (haystack.includes("image")) score -= 25;
   if (haystack.includes(".jpg") || haystack.includes(".webp")) score -= 30;
@@ -844,17 +871,8 @@ function extensionForContentType(contentType?: string) {
   return ".mp4";
 }
 
-function suggestedTitleFromPayload(payload: unknown) {
-  const explicitTitle = bestStringSkippingKeys(
-    payload,
-    ["title", "name"],
-    ["hashtags", "hashtag", "tags", "tag"],
-  );
-
-  if (explicitTitle) {
-    return cleanTitle(stripCaptionNoise(explicitTitle));
-  }
-
+function suggestedTitleFromPayload(payload: unknown, provider: MediaProvider) {
+  const titleLimit = provider === "instagram" ? 20 : 160;
   const caption = bestString(payload, [
     "caption",
     "description",
@@ -862,8 +880,28 @@ function suggestedTitleFromPayload(payload: unknown) {
     "text",
   ]);
 
+  if (provider === "instagram" && caption) {
+    return cleanTitle(
+      stripCaptionNoise(caption.split(/\r?\n/)[0] ?? ""),
+      titleLimit,
+    );
+  }
+
+  const explicitTitle = bestStringSkippingKeys(
+    payload,
+    ["title", "name"],
+    ["hashtags", "hashtag", "tags", "tag"],
+  );
+
+  if (explicitTitle) {
+    return cleanTitle(stripCaptionNoise(explicitTitle), titleLimit);
+  }
+
   return caption
-    ? cleanTitle(stripCaptionNoise(caption.split(/\r?\n/)[0] ?? ""))
+    ? cleanTitle(
+        stripCaptionNoise(caption.split(/\r?\n/)[0] ?? ""),
+        titleLimit,
+      )
     : undefined;
 }
 
@@ -881,6 +919,7 @@ function suggestedTagsFromPayload(payload: unknown) {
     "desc",
     "text",
   ]);
+  const allStringValues = findAllStrings(payload);
   const tags: string[] = [];
 
   for (const value of explicitTagValues) {
@@ -897,7 +936,26 @@ function suggestedTagsFromPayload(payload: unknown) {
     }
   }
 
+  for (const value of allStringValues) {
+    collectHashtagsFromString(value, tags);
+    collectInstagramTagUrlsFromString(value, tags);
+  }
+
   return tags;
+}
+
+function collectHashtagsFromString(value: string, tags: string[]) {
+  for (const match of value.matchAll(/#([\p{L}\p{N}_-]{1,64})/gu)) {
+    appendSuggestedTag(tags, match[1]);
+  }
+}
+
+function collectInstagramTagUrlsFromString(value: string, tags: string[]) {
+  for (const match of value.matchAll(
+    /instagram\.com\/explore\/tags\/([^/?#\s]+)/giu,
+  )) {
+    appendSuggestedTag(tags, match[1]);
+  }
 }
 
 function collectTagStrings(value: unknown, tags: string[]) {
@@ -958,8 +1016,14 @@ function stripCaptionNoise(value: string) {
     .trim();
 }
 
-function cleanTitle(value: string) {
-  const cleaned = value.replace(/\s+/g, " ").trim().slice(0, 160);
+function cleanTitle(value: string, maxLength = 160) {
+  const cleaned = value
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLength)
+    .trim()
+    .replace(/[.,;:!?-]+$/g, "")
+    .trim();
 
   return cleaned || undefined;
 }
@@ -1015,6 +1079,51 @@ function isHttpUrl(value: string) {
     return url.protocol === "http:" || url.protocol === "https:";
   } catch {
     return false;
+  }
+}
+
+function findAllStrings(value: unknown, output: string[] = []) {
+  if (typeof value === "string") {
+    if (value.trim()) {
+      output.push(value.trim());
+    }
+
+    return output;
+  }
+
+  if (Array.isArray(value)) {
+    for (const child of value) {
+      findAllStrings(child, output);
+    }
+
+    return output;
+  }
+
+  if (!value || typeof value !== "object") {
+    return output;
+  }
+
+  for (const child of Object.values(value)) {
+    findAllStrings(child, output);
+  }
+
+  return output;
+}
+
+function instagramShortcode(sourceUrl: string) {
+  try {
+    const parts = new URL(sourceUrl).pathname.split("/").filter(Boolean);
+    const mediaTypeIndex = parts.findIndex((part) =>
+      ["p", "reel", "reels", "tv"].includes(part),
+    );
+
+    if (mediaTypeIndex >= 0 && parts[mediaTypeIndex + 1]) {
+      return parts[mediaTypeIndex + 1];
+    }
+
+    return parts.at(-1) ?? sourceUrl;
+  } catch {
+    return sourceUrl;
   }
 }
 
