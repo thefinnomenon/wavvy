@@ -6,6 +6,11 @@ import { AudioPreviewButton } from "@/components/audio/audio-preview-button";
 import { DeleteReviewWavvForm } from "@/components/admin/delete-review-wavv-form";
 import { WavvArt } from "@/components/waves/wave-art";
 import { prisma } from "@/lib/db/prisma";
+import {
+  aiTagNames,
+  publicTagNames,
+  type TagAssociation,
+} from "@/lib/tag-provenance";
 
 export default async function AdminReviewPage() {
   const waves = prisma
@@ -20,6 +25,16 @@ export default async function AdminReviewPage() {
               sourceUrl: true,
               originalObjectKey: true,
               status: true,
+            },
+          },
+          tags: {
+            select: {
+              source: true,
+              tag: {
+                select: {
+                  name: true,
+                },
+              },
             },
           },
         },
@@ -114,6 +129,8 @@ export default async function AdminReviewPage() {
                       wave.originalSubmission?.id}
                   </p>
 
+                  <ReviewTags tags={wave.tags} />
+
                   <div className="flex flex-wrap gap-2">
                     <form action={publishWavv}>
                       <input type="hidden" name="wavvId" value={wave.id} />
@@ -137,5 +154,41 @@ export default async function AdminReviewPage() {
         </div>
       </section>
     </AdminShell>
+  );
+}
+
+function ReviewTags({ tags }: { tags: TagAssociation[] }) {
+  const visibleTags = publicTagNames(tags);
+  const aiTags = aiTagNames(tags);
+
+  if (!visibleTags.length && !aiTags.length) {
+    return null;
+  }
+
+  return (
+    <div className="grid gap-2 text-xs font-semibold">
+      {visibleTags.length ? (
+        <TagGroup label="Visible tags" tags={visibleTags} />
+      ) : null}
+      {aiTags.length ? (
+        <TagGroup label="AI search tags · hidden publicly" tags={aiTags} />
+      ) : null}
+    </div>
+  );
+}
+
+function TagGroup({ label, tags }: { label: string; tags: string[] }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-muted-foreground">{label}</span>
+      {tags.map((tag) => (
+        <span
+          key={tag}
+          className="border-border bg-card text-card-foreground rounded-full border px-2 py-1"
+        >
+          {tag}
+        </span>
+      ))}
+    </div>
   );
 }

@@ -1,5 +1,6 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {
@@ -253,6 +254,7 @@ model Wavv {
   possibleDuplicates       DuplicateCandidate[] @relation("PossibleDuplicate")
   analyticsEvents          AnalyticsEvent[]
   approvedImportCandidates ImportCandidate[]    @relation("ApprovedImportWavv")
+  semanticIndex            WavvSemanticIndex?
 
   @@index([categoryId])
   @@index([status, publishedAt])
@@ -262,14 +264,35 @@ model Wavv {
   @@index([sourceUrl])
 }
 
+model WavvSemanticIndex {
+  id                  String                     @id @default(cuid())
+  wavvId              String                     @unique
+  summary             String
+  emotions            String[]                   @default([])
+  intents             String[]                   @default([])
+  embedding           Unsupported("vector(512)")
+  embeddingModel      String
+  embeddingDimensions Int
+  inputHash           String
+  metadataModel       String
+  createdAt           DateTime                   @default(now())
+  updatedAt           DateTime                   @updatedAt
+
+  wavv Wavv @relation(fields: [wavvId], references: [id], onDelete: Cascade)
+
+  @@index([inputHash])
+}
+
 model WavvTag {
   wavvId String
   tagId  String
+  source AliasSource @default(IMPORTED)
 
   wavv Wavv @relation(fields: [wavvId], references: [id], onDelete: Cascade)
   tag  Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
 
-  @@id([wavvId, tagId])
+  @@id([wavvId, tagId, source])
+  @@index([wavvId, source])
 }
 
 model SearchAlias {

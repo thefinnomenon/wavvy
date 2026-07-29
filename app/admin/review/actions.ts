@@ -1,7 +1,8 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 
+import { wavvDetailCacheTag } from "@/lib/cache/wavvs";
 import { requirePrisma } from "@/lib/db/prisma";
 import { getAdminActor } from "@/server/services/admin-access";
 
@@ -19,18 +20,21 @@ export async function publishWavv(formData: FormData) {
   }
 
   const prisma = requirePrisma();
-  await prisma.wavv.update({
+  const wavv = await prisma.wavv.update({
     where: { id: wavvId },
     data: {
       status: "PUBLISHED",
       publishedAt: new Date(),
     },
+    select: {
+      slug: true,
+    },
   });
 
+  updateTag(wavvDetailCacheTag(wavv.slug));
   revalidatePath("/admin/review");
   revalidatePath("/admin/wavvs");
   revalidatePath("/search");
-  revalidatePath("/");
 }
 
 export async function deleteReviewWavv(formData: FormData) {
@@ -80,5 +84,4 @@ export async function deleteReviewWavv(formData: FormData) {
   revalidatePath("/admin/submissions");
   revalidatePath("/admin/wavvs");
   revalidatePath("/search");
-  revalidatePath("/");
 }

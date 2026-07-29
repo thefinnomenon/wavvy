@@ -11,7 +11,11 @@ type WavvPageProps = {
   }>;
 };
 
-export const dynamic = "force-dynamic";
+export const revalidate = false;
+
+export function generateStaticParams() {
+  return [];
+}
 
 export async function generateMetadata({
   params,
@@ -27,10 +31,10 @@ export async function generateMetadata({
 
   return {
     title: `${wave.title} | Wavvy`,
-    description: wave.description ?? wave.transcript ?? "Share this Wavv.",
+    description: wave.description ?? "Share this Wavv.",
     openGraph: {
       title: `${wave.title} | Wavvy`,
-      description: wave.description ?? wave.transcript ?? "Share this Wavv.",
+      description: wave.description ?? "Share this Wavv.",
       type: "music.song",
       images: wave.imageUrl ? [wave.imageUrl] : undefined,
     },

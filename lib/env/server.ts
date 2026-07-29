@@ -33,9 +33,12 @@ const serverEnvSchema = z.object({
   GOOGLE_CLOUD_SERVICE_ACCOUNT_JSON: optionalString,
   AI_PROVIDER: optionalString,
   AI_API_KEY: optionalString,
+  OPENAI_API_KEY: optionalString,
   AI_MODEL: optionalString,
   TRANSCRIPTION_MODEL: optionalString,
   EMBEDDING_MODEL: optionalString,
+  FISH_API_KEY: optionalString,
+  FISH_AUDIO_MODEL: optionalString,
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

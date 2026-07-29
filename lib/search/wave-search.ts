@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 
 import { demoWavvs } from "@/data/demo-waves";
 import { normalizeSearch, searchMatches } from "@/lib/normalize-search";
@@ -62,6 +62,242 @@ async function searchDatabaseWavvs({
   }
 
   const normalizedQuery = normalizeSearch(query);
+
+  if (normalizedQuery) {
+    try {
+      const semanticResult = await searchDatabaseWavvsHybrid({
+        query,
+        normalizedQuery,
+        categorySlug,
+        cursor,
+        limit,
+      });
+
+      if (semanticResult) {
+        return semanticResult;
+      }
+    } catch (error) {
+      console.error("Semantic search failed; using lexical search.", {
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  return searchDatabaseWavvsLexical({
+    query,
+    normalizedQuery,
+    categorySlug,
+    cursor,
+    limit,
+  });
+}
+
+async function searchDatabaseWavvsHybrid(input: {
+  query: string;
+  normalizedQuery: string;
+  categorySlug?: string;
+  cursor?: string;
+  limit: number;
+}): Promise<WavvSearchResult | null> {
+  if (!prisma) {
+    return null;
+  }
+
+  const indexConfig = await prisma.wavvSemanticIndex.findFirst({
+    select: {
+      embeddingModel: true,
+      embeddingDimensions: true,
+    },
+  });
+
+  if (!indexConfig) {
+    return null;
+  }
+
+  const { getCachedSemanticQueryEmbedding } =
+    await import("@/lib/search/semantic-query");
+  const embedding = await getCachedSemanticQueryEmbedding(
+    input.normalizedQuery,
+    indexConfig.embeddingModel,
+    indexConfig.embeddingDimensions,
+  );
+  const vector = `[${embedding.join(",")}]`;
+  const containsQuery = `%${input.query}%`;
+  const containsNormalizedQuery = `%${input.normalizedQuery}%`;
+  const categoryFilter = input.categorySlug
+    ? Prisma.sql`AND category."slug" = ${input.categorySlug}`
+    : Prisma.empty;
+  const cursorFilter = input.cursor
+    ? Prisma.sql`
+        WHERE ranked."rank" > COALESCE(
+          (SELECT current."rank" FROM ranked current WHERE current."id" = ${input.cursor}),
+          0
+        )
+      `
+    : Prisma.empty;
+  const rows = await prisma.$queryRaw<
+    Array<{
+      id: string;
+      slug: string;
+      title: string;
+      imageKey: string | null;
+      audioKey: string;
+      videoKey: string | null;
+      total: bigint;
+    }>
+  >(Prisma.sql`
+    WITH semantic_candidates AS MATERIALIZED (
+      SELECT
+        semantic."wavvId",
+        1 - (semantic."embedding" <=> ${vector}::vector) AS "semanticScore"
+      FROM "WavvSemanticIndex" semantic
+      JOIN "Wavv" wavv ON wavv."id" = semantic."wavvId"
+      JOIN "Category" category ON category."id" = wavv."categoryId"
+      WHERE wavv."status" = 'PUBLISHED'
+      ${categoryFilter}
+      ORDER BY semantic."embedding" <=> ${vector}::vector
+      LIMIT 200
+    ),
+    lexical_candidates AS (
+      SELECT
+        wavv."id" AS "wavvId",
+        CASE
+          WHEN LOWER(wavv."title") = LOWER(${input.query}) THEN 0.35
+          WHEN wavv."title" ILIKE ${containsQuery} THEN 0.20
+          WHEN wavv."transcript" ILIKE ${containsQuery} THEN 0.14
+          WHEN EXISTS (
+            SELECT 1
+            FROM "SearchAlias" alias
+            WHERE alias."wavvId" = wavv."id"
+              AND alias."normalizedPhrase" ILIKE ${containsNormalizedQuery}
+          ) THEN 0.12
+          WHEN EXISTS (
+            SELECT 1
+            FROM "WavvSituation" situation
+            WHERE situation."wavvId" = wavv."id"
+              AND situation."normalizedText" ILIKE ${containsNormalizedQuery}
+          ) THEN 0.12
+          WHEN EXISTS (
+            SELECT 1
+            FROM "WavvTag" wavv_tag
+            JOIN "Tag" tag ON tag."id" = wavv_tag."tagId"
+            WHERE wavv_tag."wavvId" = wavv."id"
+              AND tag."normalizedName" ILIKE ${containsNormalizedQuery}
+          ) THEN 0.12
+          ELSE 0
+        END AS "lexicalScore"
+      FROM "Wavv" wavv
+      JOIN "Category" category ON category."id" = wavv."categoryId"
+      WHERE wavv."status" = 'PUBLISHED'
+      ${categoryFilter}
+        AND (
+          wavv."title" ILIKE ${containsQuery}
+          OR wavv."transcript" ILIKE ${containsQuery}
+          OR wavv."description" ILIKE ${containsQuery}
+          OR wavv."speakerName" ILIKE ${containsQuery}
+          OR wavv."sourceName" ILIKE ${containsQuery}
+          OR category."name" ILIKE ${containsQuery}
+          OR EXISTS (
+            SELECT 1
+            FROM "SearchAlias" alias
+            WHERE alias."wavvId" = wavv."id"
+              AND alias."normalizedPhrase" ILIKE ${containsNormalizedQuery}
+          )
+          OR EXISTS (
+            SELECT 1
+            FROM "WavvSituation" situation
+            WHERE situation."wavvId" = wavv."id"
+              AND situation."normalizedText" ILIKE ${containsNormalizedQuery}
+          )
+          OR EXISTS (
+            SELECT 1
+            FROM "WavvTag" wavv_tag
+            JOIN "Tag" tag ON tag."id" = wavv_tag."tagId"
+            WHERE wavv_tag."wavvId" = wavv."id"
+              AND tag."normalizedName" ILIKE ${containsNormalizedQuery}
+          )
+        )
+    ),
+    candidate_ids AS (
+      SELECT "wavvId" FROM semantic_candidates
+      UNION
+      SELECT "wavvId" FROM lexical_candidates
+    ),
+    scored AS (
+      SELECT
+        wavv."id",
+        wavv."slug",
+        wavv."title",
+        wavv."imageKey",
+        wavv."audioKey",
+        wavv."videoKey",
+        COALESCE(semantic."semanticScore", 0) * 0.75
+          + COALESCE(lexical."lexicalScore", 0) AS score,
+        wavv."isFeatured",
+        wavv."publishedAt",
+        wavv."createdAt"
+      FROM candidate_ids candidate
+      JOIN "Wavv" wavv ON wavv."id" = candidate."wavvId"
+      LEFT JOIN semantic_candidates semantic ON semantic."wavvId" = wavv."id"
+      LEFT JOIN lexical_candidates lexical ON lexical."wavvId" = wavv."id"
+    ),
+    ranked AS (
+      SELECT
+        scored.*,
+        ROW_NUMBER() OVER (
+          ORDER BY
+            scored.score DESC,
+            scored."isFeatured" DESC,
+            scored."publishedAt" DESC NULLS LAST,
+            scored."createdAt" DESC,
+            scored."id"
+        ) AS "rank",
+        COUNT(*) OVER () AS total
+      FROM scored
+    )
+    SELECT
+      ranked."id",
+      ranked."slug",
+      ranked."title",
+      ranked."imageKey",
+      ranked."audioKey",
+      ranked."videoKey",
+      ranked.total
+    FROM ranked
+    ${cursorFilter}
+    ORDER BY ranked."rank"
+    LIMIT ${input.limit + 1}
+  `);
+  const hasMore = rows.length > input.limit;
+  const page = hasMore ? rows.slice(0, input.limit) : rows;
+
+  return {
+    waves: page.map((wave) => ({
+      id: wave.id,
+      slug: wave.slug,
+      title: wave.title,
+      imageUrl: wave.imageKey ? `/media/${wave.imageKey}` : undefined,
+      audioUrl: `/media/${wave.audioKey}`,
+      videoUrl: wave.videoKey ? `/media/${wave.videoKey}` : undefined,
+    })),
+    nextCursor: hasMore ? (page.at(-1)?.id ?? null) : null,
+    total: Number(rows[0]?.total ?? 0),
+    source: "database",
+  };
+}
+
+async function searchDatabaseWavvsLexical(input: {
+  query: string;
+  normalizedQuery: string;
+  categorySlug?: string;
+  cursor?: string;
+  limit: number;
+}): Promise<WavvSearchResult> {
+  if (!prisma) {
+    return searchDemoWavvs(input);
+  }
+
+  const { query, normalizedQuery, categorySlug, cursor, limit } = input;
   const where: Prisma.WavvWhereInput = {
     status: "PUBLISHED",
     ...(categorySlug
@@ -128,16 +364,13 @@ async function searchDatabaseWavvs({
         { publishedAt: "desc" },
         { createdAt: "desc" },
       ],
-      include: {
-        category: true,
-        tags: {
-          include: {
-            tag: true,
-          },
-          take: 6,
-        },
-        searchAliases: true,
-        situations: true,
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        imageKey: true,
+        audioKey: true,
+        videoKey: true,
       },
     }),
     prisma.wavv.count({ where }),
@@ -151,23 +384,9 @@ async function searchDatabaseWavvs({
       id: wave.id,
       slug: wave.slug,
       title: wave.title,
-      transcript: wave.transcript ?? undefined,
-      description: wave.description ?? undefined,
-      language: wave.language,
-      category: wave.category,
-      tags: wave.tags.map(({ tag }) => tag.name),
-      searchAliases: wave.searchAliases.map((alias) => alias.phrase),
-      situations: wave.situations.map((situation) => situation.text),
-      speakerName: wave.speakerName ?? undefined,
-      sourceName: wave.sourceName ?? undefined,
-      sourceUrl: wave.sourceUrl ?? undefined,
       imageUrl: wave.imageKey ? `/media/${wave.imageKey}` : undefined,
       audioUrl: `/media/${wave.audioKey}`,
       videoUrl: wave.videoKey ? `/media/${wave.videoKey}` : undefined,
-      durationSeconds: wave.durationSeconds,
-      isFeatured: wave.isFeatured,
-      isTrending: wave.isTrending,
-      status: "PUBLISHED",
     })),
     nextCursor: hasMore ? (page.at(-1)?.id ?? null) : null,
     total,

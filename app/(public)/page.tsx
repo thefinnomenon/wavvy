@@ -1,13 +1,16 @@
 import Link from "next/link";
+import { Sparkles } from "lucide-react";
 
 import { demoCategories } from "@/data/demo-waves";
 import { SearchForm } from "@/components/search/search-form";
 import { SiteHeader } from "@/components/layout/site-header";
 import { WavvGrid } from "@/components/waves/wave-grid";
-import { searchWavvs } from "@/lib/search/wave-search";
+import { getHomepageWavvs } from "@/server/repositories/waves";
+
+export const revalidate = 86400;
 
 export default async function Home() {
-  const featured = await searchWavvs({ limit: 12 });
+  const featured = await getHomepageWavvs();
 
   return (
     <>
@@ -27,6 +30,15 @@ export default async function Home() {
             </p>
           </div>
           <SearchForm />
+          <div>
+            <Link
+              href="/create"
+              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#ec4b36] px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#d9402e]"
+            >
+              <Sparkles className="h-4 w-4" />
+              Create a voice message
+            </Link>
+          </div>
         </section>
 
         <section className="grid gap-3">
@@ -47,10 +59,11 @@ export default async function Home() {
         <section className="grid gap-4">
           <div>
             <h2 className="text-2xl font-black tracking-normal text-[#2f2c28]">
-              Featured Wavvs
+              Popular Wavvs
             </h2>
             <p className="mt-1 text-sm text-[#635c54]">
-              Search from over 80,000 Wavvs to find the perfect sound.
+              Search {featured.total.toLocaleString("en-US")} Wavvs to find the
+              perfect sound.
             </p>
           </div>
           <WavvGrid waves={featured.waves} />

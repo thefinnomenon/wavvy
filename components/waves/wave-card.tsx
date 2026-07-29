@@ -1,8 +1,8 @@
 import { WavvCoverCard } from "@/components/waves/wave-cover-card";
-import type { Wavv } from "@/lib/waves/types";
+import type { WavvCardData } from "@/lib/waves/types";
 
 type WavvCardProps = {
-  wave: Wavv;
+  wave: WavvCardData;
 };
 
 export function WavvCard({ wave }: WavvCardProps) {

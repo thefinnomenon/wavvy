@@ -55,6 +55,8 @@ export const implementedProcessingSteps = processingPipelineSteps
       "ENCODE_AUDIO",
       "GENERATE_THUMBNAILS",
       "ENCODE_VIDEO",
+      "TRANSCRIBE",
+      "GENERATE_METADATA",
     ].includes(stage.type),
   )
   .map((stage) => stage.type);
