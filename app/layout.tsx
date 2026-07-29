@@ -8,6 +8,15 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Wavvy",
   description: "A small sharing prototype for short reaction audio clips.",
+  applicationName: "Wavvy",
+  appleWebApp: {
+    capable: true,
+    title: "Wavvy",
+    statusBarStyle: "default",
+  },
+  icons: {
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
+  },
 };
 
 export const viewport: Viewport = {
