@@ -56,6 +56,7 @@ type Detection = {
   segments: Segment[];
   reason: string;
   templateKey?: string;
+  source?: "waveform" | "source-metadata";
 };
 
 type Segment = {
@@ -64,6 +65,14 @@ type Segment = {
   endSeconds: number;
   durationSeconds: number;
   peakDb: number;
+};
+
+type SoundboardsSoundApiResponse = {
+  data?: {
+    id?: number | string;
+    sound_duration?: number | string | null;
+    sound_meta_tag?: number | string | null;
+  };
 };
 
 type Result = {
@@ -237,7 +246,18 @@ async function processWavv(
       await writeFile(inputPath, originalAudio);
 
       const pcm = await decodePcm(inputPath);
-      const detection = detectIntroWatermark(pcm, wavv.durationSeconds);
+      let detection = detectIntroWatermark(pcm, wavv.durationSeconds);
+
+      if (!detection.shouldTrim) {
+        const sourceMetadataDetection = await detectSourceMetadataSkip(
+          wavv,
+          detection,
+        );
+
+        if (sourceMetadataDetection.shouldTrim) {
+          detection = sourceMetadataDetection;
+        }
+      }
 
       if (!detection.shouldTrim) {
         return {
@@ -250,6 +270,7 @@ async function processWavv(
 
       if (
         allowedTemplateKeys &&
+        detection.source !== "source-metadata" &&
         (!detection.templateKey ||
           !allowedTemplateKeys.has(detection.templateKey))
       ) {
@@ -264,6 +285,7 @@ async function processWavv(
       if (!options.apply) {
         return {
           ...baseResult(wavv, "would-clean", "high-confidence intro tone"),
+          reason: detection.reason,
           confidence: detection.confidence,
           trimStartSeconds: detection.trimStartSeconds,
           templateKey: detection.templateKey,
@@ -300,12 +322,12 @@ async function processWavv(
         data: {
           durationSeconds: cleanedDuration,
           contentHash: sha256(cleanedAudio),
-          audioFingerprint: `${cleanedFingerprintPrefix}trim=${detection.trimStartSeconds.toFixed(3)};orig=${originalHash.slice(0, 16)}`,
+          audioFingerprint: `${cleanedFingerprintPrefix}trim=${detection.trimStartSeconds.toFixed(3)};method=${detection.source ?? "waveform"};orig=${originalHash.slice(0, 16)}`,
         },
       });
 
       return {
-        ...baseResult(wavv, "cleaned", "high-confidence intro tone"),
+        ...baseResult(wavv, "cleaned", detection.reason),
         confidence: detection.confidence,
         trimStartSeconds: detection.trimStartSeconds,
         templateKey: detection.templateKey,
@@ -385,7 +407,7 @@ function detectIntroWatermark(
   const frameDbs = frames.map((frame) => frame.db).sort((a, b) => a - b);
   const noiseFloorDb = percentile(frameDbs, 0.2);
   const peakDb = Math.max(...frames.map((frame) => frame.peakDb));
-  const thresholdDb = Math.min(-28, Math.max(-48, noiseFloorDb + 18));
+  const thresholdDb = Math.min(-28, Math.max(-40, noiseFloorDb + 18));
 
   if (peakDb < -35) {
     return noTrim("quiet audio", [], thresholdDb);
@@ -413,7 +435,12 @@ function detectIntroWatermark(
   const firstSoundDuration = firstSound.durationSeconds;
   const followingSilenceSeconds = followingSilence.durationSeconds;
 
-  if (firstSound.startSeconds > 0.65) {
+  const hasDelayedIntroTone =
+    firstSound.startSeconds <= 1.05 &&
+    leadSilenceSeconds >= 0.45 &&
+    followingSilenceSeconds >= 0.08;
+
+  if (firstSound.startSeconds > 0.65 && !hasDelayedIntroTone) {
     return noTrim("first sound starts too late", segments, thresholdDb);
   }
 
@@ -421,7 +448,7 @@ function detectIntroWatermark(
     return noTrim("first sound is not watermark-sized", segments, thresholdDb);
   }
 
-  if (firstSound.endSeconds > 1.35) {
+  if (firstSound.endSeconds > 1.45) {
     return noTrim("intro sound ends too late", segments, thresholdDb);
   }
 
@@ -434,10 +461,10 @@ function detectIntroWatermark(
   }
 
   const hasLongPostToneSilence = followingSilenceSeconds >= 0.5;
-  const maxTrimStartSeconds = hasLongPostToneSilence ? 2.2 : 1.45;
+  const maxTrimStartSeconds = hasLongPostToneSilence ? 2.6 : 1.7;
 
   if (
-    trimStartSeconds > Math.min(maxTrimStartSeconds, fullDurationSeconds * 0.75)
+    trimStartSeconds > Math.min(maxTrimStartSeconds, fullDurationSeconds - 0.25)
   ) {
     return noTrim(
       "trim point is too deep into the clip",
@@ -480,7 +507,112 @@ function detectIntroWatermark(
     segments,
     reason: "high-confidence intro tone",
     templateKey: fingerprintIntroTone(pcm, firstSound),
+    source: "waveform",
   };
+}
+
+async function detectSourceMetadataSkip(
+  wavv: WavvForCleanup,
+  fallbackDetection: Detection,
+): Promise<Detection> {
+  const soundId = parseSoundboardsSoundId(wavv.sourceUrl);
+
+  if (!soundId) {
+    return fallbackDetection;
+  }
+
+  try {
+    const response = await fetch(
+      `https://www.101soundboards.com/api/v1/sounds/${soundId}`,
+      {
+        headers: {
+          accept: "application/json",
+          "user-agent": "Wavvy 101soundboards cleanup",
+        },
+      },
+    );
+
+    if (!response.ok) {
+      return {
+        ...fallbackDetection,
+        reason: `101soundboards metadata fetch failed: HTTP ${response.status}`,
+      };
+    }
+
+    const payload = (await response.json()) as SoundboardsSoundApiResponse;
+    const sound = payload.data;
+    const apiSoundId = Number(sound?.id ?? soundId);
+    const metadataTag = Number(sound?.sound_meta_tag);
+    const sourceDurationSeconds =
+      sound?.sound_duration === undefined || sound.sound_duration === null
+        ? 0
+        : Number(sound.sound_duration) / 1000;
+
+    if (!Number.isFinite(apiSoundId) || !Number.isFinite(metadataTag)) {
+      return {
+        ...fallbackDetection,
+        reason: "101soundboards metadata did not include skip fields",
+      };
+    }
+
+    const trimStartSeconds = decodeSoundboardsIntroSeconds(
+      apiSoundId,
+      metadataTag,
+    );
+
+    if (trimStartSeconds <= 0) {
+      return {
+        ...fallbackDetection,
+        reason: "101soundboards metadata skip is zero",
+      };
+    }
+
+    const durationSeconds = Math.max(
+      wavv.durationSeconds,
+      Number.isFinite(sourceDurationSeconds) ? sourceDurationSeconds : 0,
+    );
+
+    if (durationSeconds - trimStartSeconds < 0.25) {
+      return {
+        ...fallbackDetection,
+        reason: "101soundboards metadata trim would leave too little audio",
+      };
+    }
+
+    return {
+      shouldTrim: true,
+      confidence: 1,
+      trimStartSeconds,
+      thresholdDb: fallbackDetection.thresholdDb,
+      segments: fallbackDetection.segments,
+      reason: "101soundboards source skip metadata",
+      source: "source-metadata",
+    };
+  } catch (error) {
+    return {
+      ...fallbackDetection,
+      reason: `101soundboards metadata fetch failed: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    };
+  }
+}
+
+function parseSoundboardsSoundId(sourceUrl: string | null) {
+  if (!sourceUrl) return null;
+
+  const match = sourceUrl.match(/\/sounds\/(\d+)(?:-|$|\/|\?)/);
+  return match ? Number(match[1]) : null;
+}
+
+function decodeSoundboardsIntroSeconds(soundId: number, metadataTag: number) {
+  const offsets = [0, 0.2, 0.4, 0.6, 0.8, 1, 1.2, 1.4, 1.6, 1.8, 2];
+  const count = offsets.length;
+  const tagIndex = modulo(metadataTag, count);
+  const soundIndex = modulo(soundId, count);
+  const offsetIndex = modulo(tagIndex - count - soundIndex, count);
+
+  return offsets[offsetIndex] ?? 0;
 }
 
 function fingerprintIntroTone(pcm: Buffer, segment: Segment) {
@@ -886,6 +1018,10 @@ function roundTime(value: number) {
 
 function roundDuration(value: number) {
   return Math.round(value * 10) / 10;
+}
+
+function modulo(value: number, divisor: number) {
+  return ((value % divisor) + divisor) % divisor;
 }
 
 function dropVercelSensitivePlaceholders() {
