@@ -421,7 +421,7 @@ function detectIntroWatermark(
     return noTrim("first sound is not watermark-sized", segments, thresholdDb);
   }
 
-  if (firstSound.endSeconds > 1.15) {
+  if (firstSound.endSeconds > 1.35) {
     return noTrim("intro sound ends too late", segments, thresholdDb);
   }
 
@@ -433,7 +433,12 @@ function detectIntroWatermark(
     );
   }
 
-  if (trimStartSeconds > Math.min(1.45, fullDurationSeconds * 0.65)) {
+  const hasLongPostToneSilence = followingSilenceSeconds >= 0.5;
+  const maxTrimStartSeconds = hasLongPostToneSilence ? 2.2 : 1.45;
+
+  if (
+    trimStartSeconds > Math.min(maxTrimStartSeconds, fullDurationSeconds * 0.75)
+  ) {
     return noTrim(
       "trim point is too deep into the clip",
       segments,
@@ -448,6 +453,7 @@ function detectIntroWatermark(
   let confidence = 0.68;
   if (leadSilenceSeconds >= 0.08) confidence += 0.07;
   if (followingSilenceSeconds >= 0.16) confidence += 0.08;
+  if (followingSilenceSeconds >= 0.5) confidence += 0.05;
   if (firstSoundDuration >= 0.18 && firstSoundDuration <= 0.5)
     confidence += 0.08;
   if (trimStartSeconds <= 1.15) confidence += 0.06;
