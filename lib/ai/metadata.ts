@@ -1,10 +1,12 @@
 import { z } from "zod";
 
+import { languageTagSchema } from "@/lib/language-tag";
+
 export const generatedWavvMetadataSchema = z.object({
   title: z.string().min(1),
   transcript: z.string().optional(),
   description: z.string().min(1),
-  language: z.enum(["en", "pt-BR", "es", "und"]),
+  language: languageTagSchema,
   categorySuggestions: z.array(z.string()).default([]),
   tags: z.array(z.string()).default([]),
   searchAliases: z.array(z.string()).default([]),

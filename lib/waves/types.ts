@@ -28,8 +28,15 @@ export type Wavv = {
   status: "PUBLISHED" | "READY_FOR_REVIEW" | "DRAFT";
 };
 
+export type WavvCardData = Pick<
+  Wavv,
+  "id" | "slug" | "title" | "imageUrl" | "audioUrl" | "videoUrl"
+>;
+
+export type WavvDetailData = WavvCardData & Pick<Wavv, "description" | "tags">;
+
 export type WavvSearchResult = {
-  waves: Wavv[];
+  waves: WavvCardData[];
   nextCursor: string | null;
   total: number;
   source: "database" | "demo";

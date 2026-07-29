@@ -1,8 +1,8 @@
 import { WavvCard } from "@/components/waves/wave-card";
-import type { Wavv } from "@/lib/waves/types";
+import type { WavvCardData } from "@/lib/waves/types";
 
 type WavvGridProps = {
-  waves: Wavv[];
+  waves: WavvCardData[];
 };
 
 export function WavvGrid({ waves }: WavvGridProps) {

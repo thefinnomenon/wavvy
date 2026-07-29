@@ -156,8 +156,29 @@ gcloud run jobs create wavvy-process-submission \
   --set-env-vars R2_BUCKET_NAME="$R2_BUCKET_NAME" \
   --set-env-vars R2_ENDPOINT="$R2_ENDPOINT" \
   --set-env-vars R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
-  --set-secrets R2_SECRET_ACCESS_KEY=R2_SECRET_ACCESS_KEY:latest
+  --set-secrets R2_SECRET_ACCESS_KEY=R2_SECRET_ACCESS_KEY:latest \
+  --set-secrets OPENAI_API_KEY=OPENAI_API_KEY:latest
 ```
+
+The worker transcribes the standardized MP3 before publishing, applies a
+transcript-derived title when the submission has no title, merges conservative
+audio-event and AI tags, detects the transcript language, creates search aliases
+and situations, and writes the pgvector semantic index. Empty/no-speech
+transcripts are stored but skip semantic metadata and embedding generation.
+Retries are idempotent: the Wavv, tags, AI aliases, situations, and semantic
+index are upserted in one database transaction.
+
+Tag associations retain their provenance. Explicit submission tags are stored
+as `USER`, source-catalog tags as `IMPORTED`, and transcript/model-inferred tags
+as `AI`. Public Wavv pages hide AI-only tags, while lexical and hybrid search use
+all tag sources. If the same tag has both explicit and AI provenance, it remains
+visible once. The internal review page shows AI search tags separately.
+
+The Cloud Run Job therefore requires `OPENAI_API_KEY` (or the legacy
+`AI_API_KEY`) in addition to its database and R2 credentials. Optional
+`TRANSCRIPTION_MODEL`, `AI_MODEL`, and `EMBEDDING_MODEL` variables override the
+application defaults. Store API keys in Secret Manager; do not bake them into
+the image or pass them as ordinary environment-variable values.
 
 The service account used by the web app to trigger executions needs permission
 to run the job with overrides. Google documents the REST execution endpoint as
@@ -186,9 +207,16 @@ Optional until enabled:
 - Cloudflare R2 variables
 - Cloud Run processing variables
 - AI provider variables
+- `FISH_API_KEY` for `/create` voice-message generation
+- `FISH_AUDIO_MODEL` to override the default Fish Audio TTS model
 
 Public read-only pages intentionally do not crash when optional processing,
 email, AI, or R2 services are missing.
+
+The voice-message form remains available without Fish credentials, but its
+generation endpoint returns `503` until `FISH_API_KEY` is configured. Reference
+audio is sent to Fish Audio as a private temporary voice and the app requests
+deletion immediately after generation.
 
 ## Prisma Postgres
 

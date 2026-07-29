@@ -8,8 +8,23 @@ import {
   writeFile,
 } from "node:fs/promises";
 import path from "node:path";
-import type { Prisma, Submission } from "@prisma/client";
+import type { AliasSource, Prisma, Submission } from "@prisma/client";
 
+import {
+  inferMajorAudioTags,
+  titleFromTranscript,
+} from "@/lib/ai/audio-backfill";
+import { isSemanticTranscriptEligible } from "@/lib/ai/semantic-index";
+import {
+  defaultTranscriptionModel,
+  transcribeAudio,
+} from "@/lib/ai/transcription";
+import {
+  clearSemanticEnrichment,
+  generateSemanticEnrichment,
+  persistSemanticEnrichment,
+  type SemanticEnrichment,
+} from "@/lib/ai/wavv-enrichment";
 import { requirePrisma } from "@/lib/db/prisma";
 import { isR2Configured } from "@/lib/env/server";
 import { localDataDir } from "@/lib/local-data-dir";
@@ -43,6 +58,12 @@ type WorkerContext = {
     audioKey?: string;
     videoKey?: string;
     thumbnailKey?: string;
+  };
+  enrichment: {
+    transcript?: string;
+    title?: string;
+    inferredTags: string[];
+    semantic?: SemanticEnrichment | null;
   };
 };
 
@@ -257,6 +278,81 @@ async function runStageOperation(
         thumbnailPath: context.thumbnailPath,
         thumbnailKey: context.outputs.thumbnailKey,
       };
+    case "TRANSCRIBE": {
+      await ensureFile(context.audioPath, "audio");
+      const transcript = await transcribeAudio({
+        apiKey: requireOpenAiApiKey(),
+        bytes: new Uint8Array(await readFile(context.audioPath)),
+        fileName: path.basename(context.audioPath),
+        contentType: "audio/mpeg",
+        title: context.submission.submittedTitle ?? undefined,
+        model: process.env.TRANSCRIPTION_MODEL,
+      });
+
+      context.enrichment.transcript = transcript;
+
+      return {
+        transcript,
+        model:
+          process.env.TRANSCRIPTION_MODEL?.trim() || defaultTranscriptionModel,
+      };
+    }
+    case "GENERATE_METADATA": {
+      const transcript = context.enrichment.transcript;
+
+      if (!transcript) {
+        throw new Error("A transcript is required before generating metadata.");
+      }
+
+      const title =
+        context.submission.submittedTitle?.trim() ||
+        titleFromTranscript(transcript) ||
+        "Untitled Wavv";
+      const inferredTags = inferMajorAudioTags({
+        title,
+        transcript,
+      });
+      const currentTags = [
+        ...new Set([...context.submission.submittedTags, ...inferredTags]),
+      ];
+
+      context.enrichment.title = title;
+      context.enrichment.inferredTags = inferredTags;
+
+      if (!isSemanticTranscriptEligible(transcript)) {
+        context.enrichment.semantic = null;
+        return {
+          skipped: true,
+          reason: "no_speech",
+          inferredTags,
+        };
+      }
+
+      const semantic = await generateSemanticEnrichment({
+        apiKey: requireOpenAiApiKey(),
+        title,
+        transcript,
+        currentTags,
+        sourceName: context.submission.detectedProvider,
+        metadataModel: process.env.AI_MODEL,
+        embeddingModel: process.env.EMBEDDING_MODEL,
+      });
+
+      context.enrichment.semantic = semantic;
+
+      return {
+        summary: semantic.metadata.summary,
+        language: semantic.metadata.language,
+        tags: semantic.metadata.tags,
+        emotions: semantic.metadata.emotions,
+        intents: semantic.metadata.intents,
+        searchAliases: semantic.metadata.searchAliases,
+        situations: semantic.metadata.situations,
+        metadataModel: semantic.metadataModel,
+        embeddingModel: semantic.embeddingModel,
+        embeddingDimensions: semantic.embeddingDimensions,
+      };
+    }
     default:
       return {
         skipped: true,
@@ -281,6 +377,9 @@ async function createWorkerContext(
     videoPath: path.join(workDir, "video.mp4"),
     thumbnailPath: path.join(workDir, "thumbnail.jpg"),
     outputs: {},
+    enrichment: {
+      inferredTags: [],
+    },
   };
 }
 
@@ -521,7 +620,15 @@ async function upsertReviewWavv(context: WorkerContext) {
     throw new Error("Audio output is required before creating a Wavv.");
   }
 
-  const title = context.submission.submittedTitle?.trim() || "Untitled Wavv";
+  const transcript =
+    context.enrichment.transcript ??
+    context.submission.submittedTranscript?.trim() ??
+    null;
+  const title =
+    context.enrichment.title ||
+    context.submission.submittedTitle?.trim() ||
+    (transcript ? titleFromTranscript(transcript) : "") ||
+    "Untitled Wavv";
   const description = context.submission.submittedDescription?.trim() || null;
   const language = context.submission.submittedLanguage?.trim() || "und";
   const category = await prisma.category.upsert({
@@ -541,91 +648,128 @@ async function upsertReviewWavv(context: WorkerContext) {
   });
   const slug = existing?.slug ?? (await uniqueWavvSlug(baseSlug));
 
-  const wavv = await prisma.wavv.upsert({
-    where: { originalSubmissionId: context.submission.id },
-    update: {
-      title,
-      description,
-      language,
-      categoryId: category.id,
-      uploaderId: context.submission.userId,
-      sourceUrl: context.submission.sourceUrl,
-      sourcePlatform: context.submission.detectedProvider,
-      imageKey: context.outputs.thumbnailKey,
-      audioKey,
-      videoKey: context.outputs.videoKey,
-      durationSeconds,
-      status: "PUBLISHED",
-      publishedAt: new Date(),
-    },
-    create: {
-      slug,
-      title,
-      description,
-      language,
-      categoryId: category.id,
-      uploaderId: context.submission.userId,
-      sourceUrl: context.submission.sourceUrl,
-      sourcePlatform: context.submission.detectedProvider,
-      originalSubmissionId: context.submission.id,
-      imageKey: context.outputs.thumbnailKey,
-      audioKey,
-      videoKey: context.outputs.videoKey,
-      durationSeconds,
-      status: "PUBLISHED",
-      publishedAt: new Date(),
-    },
-  });
-
-  await syncWavvTags(wavv.id, context.submission.submittedTags);
-
-  return wavv;
-}
-
-async function syncWavvTags(wavvId: string, tags: string[]) {
-  const prisma = requirePrisma();
-
-  await prisma.wavvTag.deleteMany({
-    where: { wavvId },
-  });
-
-  for (const tag of tags) {
-    const name = tag.trim().toLowerCase();
-
-    if (!name) {
-      continue;
-    }
-
-    const normalizedName = normalizeSearch(name);
-    const slug = normalizedName.replace(/\s+/g, "-");
-
-    if (!slug) {
-      continue;
-    }
-
-    const tagRecord = await prisma.tag.upsert({
-      where: { slug },
-      update: {},
+  return prisma.$transaction(async (transaction) => {
+    const wavv = await transaction.wavv.upsert({
+      where: { originalSubmissionId: context.submission.id },
+      update: {
+        title,
+        transcript,
+        description,
+        language,
+        categoryId: category.id,
+        uploaderId: context.submission.userId,
+        sourceUrl: context.submission.sourceUrl,
+        sourcePlatform: context.submission.detectedProvider,
+        imageKey: context.outputs.thumbnailKey,
+        audioKey,
+        videoKey: context.outputs.videoKey,
+        durationSeconds,
+        status: "PUBLISHED",
+        publishedAt: new Date(),
+      },
       create: {
         slug,
-        name,
-        normalizedName,
+        title,
+        transcript,
+        description,
+        language,
+        categoryId: category.id,
+        uploaderId: context.submission.userId,
+        sourceUrl: context.submission.sourceUrl,
+        sourcePlatform: context.submission.detectedProvider,
+        originalSubmissionId: context.submission.id,
+        imageKey: context.outputs.thumbnailKey,
+        audioKey,
+        videoKey: context.outputs.videoKey,
+        durationSeconds,
+        status: "PUBLISHED",
+        publishedAt: new Date(),
       },
     });
 
-    await prisma.wavvTag.upsert({
-      where: {
-        wavvId_tagId: {
+    await syncWavvTags(transaction, wavv.id, [
+      {
+        source: "USER",
+        tags: context.submission.submittedTags,
+      },
+      {
+        source: "AI",
+        tags: context.enrichment.inferredTags,
+      },
+    ]);
+
+    if (context.enrichment.semantic) {
+      await persistSemanticEnrichment(transaction, {
+        wavvId: wavv.id,
+        currentLanguage: language,
+        enrichment: context.enrichment.semantic,
+      });
+    } else {
+      await clearSemanticEnrichment(transaction, wavv.id);
+    }
+
+    return wavv;
+  });
+}
+
+async function syncWavvTags(
+  transaction: Prisma.TransactionClient,
+  wavvId: string,
+  groups: Array<{
+    source: AliasSource;
+    tags: string[];
+  }>,
+) {
+  await transaction.wavvTag.deleteMany({
+    where: {
+      wavvId,
+      source: {
+        in: ["USER", "AI"],
+      },
+    },
+  });
+
+  for (const group of groups) {
+    for (const tag of new Set(group.tags)) {
+      const name = tag.trim().toLowerCase();
+
+      if (!name) {
+        continue;
+      }
+
+      const normalizedName = normalizeSearch(name);
+      const slug = normalizedName.replace(/\s+/g, "-");
+
+      if (!slug) {
+        continue;
+      }
+
+      const tagRecord = await transaction.tag.upsert({
+        where: { slug },
+        update: {},
+        create: {
+          slug,
+          name,
+          normalizedName,
+        },
+      });
+
+      await transaction.wavvTag.upsert({
+        where: {
+          wavvId_tagId_source: {
+            wavvId,
+            tagId: tagRecord.id,
+            source: group.source,
+          },
+        },
+        update: {},
+        create: {
           wavvId,
           tagId: tagRecord.id,
+          source: group.source,
         },
-      },
-      update: {},
-      create: {
-        wavvId,
-        tagId: tagRecord.id,
-      },
-    });
+      });
+    }
   }
 }
 
@@ -964,4 +1108,16 @@ function clampNumber(value: number, min: number, max: number) {
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function requireOpenAiApiKey() {
+  const apiKey = process.env.OPENAI_API_KEY ?? process.env.AI_API_KEY;
+
+  if (!apiKey) {
+    throw new Error(
+      "OPENAI_API_KEY or AI_API_KEY is required for worker enrichment.",
+    );
+  }
+
+  return apiKey;
 }

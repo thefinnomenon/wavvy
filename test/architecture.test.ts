@@ -14,6 +14,7 @@ import {
 } from "@/lib/validation/upload";
 import { slugify } from "@/lib/validation/slug";
 import { buildCloudRunJobRunRequest } from "@/server/jobs/cloud-run-trigger";
+import { implementedProcessingSteps } from "@/server/jobs/pipeline";
 
 describe("production architecture helpers", () => {
   it("generates URL-safe slugs", () => {
@@ -142,5 +143,13 @@ describe("production architecture helpers", () => {
         taskCount: 1,
       },
     });
+  });
+
+  it("enriches imported media before the worker publishes it", () => {
+    expect(implementedProcessingSteps).toContain("TRANSCRIBE");
+    expect(implementedProcessingSteps).toContain("GENERATE_METADATA");
+    expect(implementedProcessingSteps.indexOf("TRANSCRIBE")).toBeLessThan(
+      implementedProcessingSteps.indexOf("GENERATE_METADATA"),
+    );
   });
 });

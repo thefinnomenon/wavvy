@@ -8,10 +8,10 @@ import { Card } from "@/components/ui/card";
 import { WavvArt } from "@/components/waves/wave-art";
 import { useShareableMedia } from "@/hooks/use-shareable-media";
 import { cn } from "@/lib/utils";
-import type { Wavv } from "@/lib/waves/types";
+import type { WavvCardData } from "@/lib/waves/types";
 
 type WavvCoverCardProps = {
-  wave: Wavv;
+  wave: WavvCardData;
   href?: string;
   className?: string;
 };

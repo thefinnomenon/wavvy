@@ -84,15 +84,17 @@ async function main() {
 
       await prisma.wavvTag.upsert({
         where: {
-          wavvId_tagId: {
+          wavvId_tagId_source: {
             wavvId: record.id,
             tagId: tagRecord.id,
+            source: "IMPORTED",
           },
         },
         update: {},
         create: {
           wavvId: record.id,
           tagId: tagRecord.id,
+          source: "IMPORTED",
         },
       });
     }
