@@ -1,7 +1,14 @@
+import { notFound } from "next/navigation";
+
 import { SiteHeader } from "@/components/layout/site-header";
 import { VoiceGenerator } from "@/components/voice/voice-generator";
+import { isVoiceGenerationEnabled } from "@/lib/env/server";
 
 export default function CreateVoiceMessagePage() {
+  if (!isVoiceGenerationEnabled()) {
+    notFound();
+  }
+
   return (
     <>
       <SiteHeader />

@@ -37,6 +37,7 @@ const serverEnvSchema = z.object({
   AI_MODEL: optionalString,
   TRANSCRIPTION_MODEL: optionalString,
   EMBEDDING_MODEL: optionalString,
+  VOICE_GENERATION_ENABLED: optionalString,
   FISH_API_KEY: optionalString,
   FISH_AUDIO_MODEL: optionalString,
 });
@@ -68,6 +69,10 @@ export function isR2Configured() {
 
 export function isGoogleAuthConfigured() {
   return Boolean(serverEnv.GOOGLE_CLIENT_ID && serverEnv.GOOGLE_CLIENT_SECRET);
+}
+
+export function isVoiceGenerationEnabled() {
+  return serverEnv.VOICE_GENERATION_ENABLED === "true";
 }
 
 export function getR2Endpoint() {

@@ -1,4 +1,4 @@
-import { serverEnv } from "@/lib/env/server";
+import { isVoiceGenerationEnabled, serverEnv } from "@/lib/env/server";
 import { generateFishVoiceMessage } from "@/lib/voice/fish";
 import { validateVoiceGenerationInput } from "@/lib/voice/validation";
 
@@ -6,6 +6,10 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
+  if (!isVoiceGenerationEnabled()) {
+    return Response.json({ error: "Not found." }, { status: 404 });
+  }
+
   if (!serverEnv.FISH_API_KEY) {
     return Response.json(
       { error: "Fish Audio is not configured." },

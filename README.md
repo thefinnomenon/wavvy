@@ -207,16 +207,18 @@ Optional until enabled:
 - Cloudflare R2 variables
 - Cloud Run processing variables
 - AI provider variables
+- `VOICE_GENERATION_ENABLED=true` to expose the hidden voice-message MVP
 - `FISH_API_KEY` for `/create` voice-message generation
 - `FISH_AUDIO_MODEL` to override the default Fish Audio TTS model
 
 Public read-only pages intentionally do not crash when optional processing,
 email, AI, or R2 services are missing.
 
-The voice-message form remains available without Fish credentials, but its
-generation endpoint returns `503` until `FISH_API_KEY` is configured. Reference
-audio is sent to Fish Audio as a private temporary voice and the app requests
-deletion immediately after generation.
+The voice-message MVP is hidden by default: its homepage entry point is omitted,
+and `/create` plus its API return `404`. Set
+`VOICE_GENERATION_ENABLED="true"` and configure `FISH_API_KEY` to enable it.
+Reference audio is sent to Fish Audio as a private temporary voice and the app
+requests deletion immediately after generation.
 
 ## Prisma Postgres
 

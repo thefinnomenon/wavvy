@@ -5,6 +5,7 @@ import { demoCategories } from "@/data/demo-waves";
 import { SearchForm } from "@/components/search/search-form";
 import { SiteHeader } from "@/components/layout/site-header";
 import { WavvGrid } from "@/components/waves/wave-grid";
+import { isVoiceGenerationEnabled } from "@/lib/env/server";
 import { getHomepageWavvs } from "@/server/repositories/waves";
 
 export const revalidate = 86400;
@@ -30,15 +31,17 @@ export default async function Home() {
             </p>
           </div>
           <SearchForm />
-          <div>
-            <Link
-              href="/create"
-              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#ec4b36] px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#d9402e]"
-            >
-              <Sparkles className="h-4 w-4" />
-              Create a voice message
-            </Link>
-          </div>
+          {isVoiceGenerationEnabled() ? (
+            <div>
+              <Link
+                href="/create"
+                className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#ec4b36] px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#d9402e]"
+              >
+                <Sparkles className="h-4 w-4" />
+                Create a voice message
+              </Link>
+            </div>
+          ) : null}
         </section>
 
         <section className="grid gap-3">
