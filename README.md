@@ -2,8 +2,8 @@
 
 Wavvy is a searchable and shareable library of short reaction audio items called
 Wavvs. The MVP lets visitors browse, search, preview, download, and share Wavvs
-as audio or video files. Authenticated users can access upload/submission
-scaffolding, and reviewers/admins have protected internal tool routes.
+as audio or video files. Authenticated users can create upload and link
+submissions, and reviewers/admins have protected internal tool routes.
 
 ## Stack
 
@@ -208,14 +208,14 @@ Optional until enabled:
 - Cloud Run processing variables
 - AI provider variables
 - `VOICE_GENERATION_ENABLED=true` to expose the hidden voice-message MVP
-- `FISH_API_KEY` for `/create` voice-message generation
+- `FISH_API_KEY` for `/voice` voice-message generation
 - `FISH_AUDIO_MODEL` to override the default Fish Audio TTS model
 
 Public read-only pages intentionally do not crash when optional processing,
 email, AI, or R2 services are missing.
 
 The voice-message MVP is hidden by default: its homepage entry point is omitted,
-and `/create` plus its API return `404`. Set
+and `/voice` plus its API return `404`. Set
 `VOICE_GENERATION_ENABLED="true"` and configure `FISH_API_KEY` to enable it.
 Reference audio is sent to Fish Audio as a private temporary voice and the app
 requests deletion immediately after generation.
@@ -250,15 +250,16 @@ Expected key layout:
 
 The browser never receives secret R2 credentials.
 
-Internal file ingestion uses a direct-to-R2 flow when R2 is configured:
+Authenticated creation and internal file ingestion use a direct-to-R2 flow when
+R2 is configured:
 
-1. `/admin/upload` requests a signed PUT URL.
+1. `/create` or `/admin/upload` requests a signed PUT URL.
 2. The browser uploads the original file directly to R2.
 3. The browser calls the completion endpoint.
 4. The app marks the submission as processing and queues pipeline jobs.
 
-If R2 is not configured in local development, the admin uploader falls back to
-local `.local/uploads` storage.
+If R2 is not configured in local development, the uploader falls back to local
+`.local/uploads` storage.
 
 For browser PUT uploads, configure the R2 bucket CORS policy to allow the app
 origin, `PUT`, and the `content-type` header.
@@ -271,7 +272,7 @@ Configured capabilities:
 
 - Google OAuth when Google env vars are present
 - Email magic links through Better Auth’s magic-link plugin
-- Session lookup for protected upload/account/admin routes
+- Session lookup for protected create and account routes
 - User roles: `USER`, `REVIEWER`, `ADMIN`
 
 Without `RESEND_API_KEY`, magic links are logged in development.
@@ -304,7 +305,8 @@ and configure R2 public/private access. `NEXT_PUBLIC_APP_URL` and
 - Browser share diagnostics
 - Prisma schema and client generation
 - Better Auth route and sign-in UI
-- Upload/account/admin protected-route scaffolding
+- Authenticated `/create` uploads and media-link submissions
+- Protected account page with sign out
 - Internal `/admin/upload` ingestion form for local files and media links
 - Interactive upload/link preview scrubber for trim start/end selection
 - Direct-to-R2 internal file upload execution with local storage fallback

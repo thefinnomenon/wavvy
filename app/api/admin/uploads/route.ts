@@ -11,7 +11,7 @@ import {
 import { mediaStorage } from "@/lib/storage/media-storage";
 import { originalUploadKey } from "@/lib/storage/r2-keys";
 import { validateUpload } from "@/lib/validation/upload";
-import { getAdminActorForRequest } from "@/server/services/admin-access";
+import { getUploadActorForRequest } from "@/server/services/upload-access";
 
 const createUploadIntentSchema = z.object({
   filename: z.string().min(1),
@@ -29,12 +29,12 @@ const createUploadIntentSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const user = await getAdminActorForRequest(request);
+  const user = await getUploadActorForRequest(request);
 
   if (!user) {
     return NextResponse.json(
-      { message: "Admin password is required." },
-      { status: 403 },
+      { message: "Sign in to upload a Wavv." },
+      { status: 401 },
     );
   }
 

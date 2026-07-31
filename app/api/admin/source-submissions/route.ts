@@ -9,13 +9,14 @@ import {
   detectMediaProvider,
   type MediaProvider,
 } from "@/lib/media/source-adapters";
+import { isPreviewObjectKeyForUser } from "@/lib/storage/r2-keys";
 import {
   validateThumbnailCrop,
   validateThumbnailSecond,
   validateTrimRange,
 } from "@/lib/media/trim";
 import { queueSubmissionProcessingPipeline } from "@/server/jobs/submission-pipeline";
-import { getAdminActorForRequest } from "@/server/services/admin-access";
+import { getUploadActorForRequest } from "@/server/services/upload-access";
 
 const createSourceSubmissionSchema = z.object({
   sourceUrl: z.string().trim().min(1),
@@ -30,12 +31,12 @@ const createSourceSubmissionSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const user = await getAdminActorForRequest(request);
+  const user = await getUploadActorForRequest(request);
 
   if (!user) {
     return NextResponse.json(
-      { message: "Admin password is required." },
-      { status: 403 },
+      { message: "Sign in to submit a Wavv." },
+      { status: 401 },
     );
   }
 
@@ -117,7 +118,7 @@ export async function POST(request: Request) {
     );
   }
 
-  if (sourceObjectKey && !isAllowedPreviewObjectKey(sourceObjectKey)) {
+  if (sourceObjectKey && !isPreviewObjectKeyForUser(sourceObjectKey, user.id)) {
     return NextResponse.json(
       { message: "Source media object is not a valid temporary upload." },
       { status: 400 },
@@ -215,14 +216,6 @@ function canSubmitProvider(provider: MediaProvider) {
     provider === "tiktok" ||
     provider === "facebook" ||
     provider === "instagram"
-  );
-}
-
-function isAllowedPreviewObjectKey(objectKey: string) {
-  return (
-    !objectKey.includes("..") &&
-    (objectKey.startsWith("tmp/previews/") ||
-      objectKey.startsWith("local/imports/preview-"))
   );
 }
 

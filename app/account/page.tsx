@@ -1,6 +1,19 @@
-import { SiteHeader } from "@/components/layout/site-header";
+import { redirect } from "next/navigation";
 
-export default function AccountPage() {
+import { SignOutButton } from "@/components/auth/sign-out-button";
+import { SiteHeader } from "@/components/layout/site-header";
+import { signInHref } from "@/lib/auth/redirect";
+import { getCurrentUser } from "@/server/services/auth-session";
+
+export const dynamic = "force-dynamic";
+
+export default async function AccountPage() {
+  const user = await getCurrentUser();
+
+  if (!user) {
+    redirect(signInHref("/account"));
+  }
+
   return (
     <>
       <SiteHeader />
@@ -8,14 +21,21 @@ export default function AccountPage() {
         <h1 className="text-4xl font-black tracking-normal text-[#2f2c28]">
           Account
         </h1>
-        <section className="rounded-[8px] border border-[#e2dbd0] bg-white p-5">
-          <h2 className="text-xl font-black text-[#2f2c28]">
-            Account sign-in is paused
-          </h2>
-          <p className="mt-2 text-sm text-[#635c54]">
-            Use the temporary admin password page for internal uploads and
-            review while Wavvy is still pre-launch.
-          </p>
+        <section className="grid gap-5 rounded-[8px] border border-[#e2dbd0] bg-white p-5">
+          <div className="flex items-center gap-3">
+            <div className="bg-primary text-primary-foreground flex h-12 w-12 items-center justify-center rounded-full text-lg font-black">
+              {(user.name || user.email || "W").charAt(0).toUpperCase()}
+            </div>
+            <div className="min-w-0">
+              <h2 className="truncate text-xl font-black text-[#2f2c28]">
+                {user.name || "Wavvy creator"}
+              </h2>
+              <p className="truncate text-sm text-[#635c54]">{user.email}</p>
+            </div>
+          </div>
+          <div>
+            <SignOutButton />
+          </div>
         </section>
       </main>
     </>

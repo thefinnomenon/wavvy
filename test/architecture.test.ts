@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
 
 import { hasRole, canAccessAdmin } from "@/lib/auth/permissions";
+import { safeCallbackURL, signInHref } from "@/lib/auth/redirect";
 import { generatedWavvMetadataSchema } from "@/lib/ai/metadata";
 import { detectMediaProvider } from "@/lib/media/source-adapters";
 import { canDownloadProvider } from "@/server/importers/media-downloader";
 import { canTransitionSubmission } from "@/lib/media/processing-state";
 import { scoreDuplicateCandidate } from "@/lib/media/duplicates";
-import { originalUploadKey, wavvDerivativeKey } from "@/lib/storage/r2-keys";
+import {
+  isPreviewObjectKeyForUser,
+  localPreviewSourceDirectory,
+  originalUploadKey,
+  tempPreviewSourceKey,
+  wavvDerivativeKey,
+} from "@/lib/storage/r2-keys";
 import {
   MAX_UPLOAD_BYTES,
   MAX_UPLOAD_SIZE_MB,
@@ -124,6 +131,32 @@ describe("production architecture helpers", () => {
       }),
     ).toBe("uploads/originals/user_1/sub_1/ta-maluco-.mp3");
     expect(wavvDerivativeKey("wavv_1", "video")).toBe("wavvs/wavv_1/video.mp4");
+
+    const previewKey = tempPreviewSourceKey({
+      userId: "user_1",
+      previewId: "preview_1",
+      filename: "Tá Maluco?.MP4",
+    });
+    expect(previewKey).toBe("tmp/previews/user_1/preview_1/ta-maluco-.mp4");
+    expect(isPreviewObjectKeyForUser(previewKey, "user_1")).toBe(true);
+    expect(isPreviewObjectKeyForUser(previewKey, "user_2")).toBe(false);
+
+    const localPreviewKey = `local/imports/${localPreviewSourceDirectory({
+      userId: "user_1",
+      previewId: "preview_1",
+    })}/source.mp4`;
+    expect(isPreviewObjectKeyForUser(localPreviewKey, "user_1")).toBe(true);
+    expect(isPreviewObjectKeyForUser(localPreviewKey, "user")).toBe(false);
+    expect(isPreviewObjectKeyForUser(localPreviewKey, "user_2")).toBe(false);
+  });
+
+  it("keeps auth redirects on the Wavvy origin", () => {
+    expect(safeCallbackURL("/create?url=https%3A%2F%2Fexample.com")).toBe(
+      "/create?url=https%3A%2F%2Fexample.com",
+    );
+    expect(safeCallbackURL("https://attacker.example")).toBe("/account");
+    expect(safeCallbackURL("//attacker.example")).toBe("/account");
+    expect(signInHref("/create")).toBe("/sign-in?callbackURL=%2Fcreate");
   });
 
   it("enforces role hierarchy", () => {

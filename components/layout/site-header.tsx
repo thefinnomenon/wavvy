@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { Button } from "@/components/ui/button";
+import { HeaderActions } from "@/components/auth/header-actions";
 
 export function SiteHeader() {
   return (
@@ -11,11 +11,7 @@ export function SiteHeader() {
       >
         Wavvy
       </Link>
-      <nav className="flex items-center gap-2">
-        <Button asChild size="sm">
-          <Link href="/admin/upload">Upload Wavv</Link>
-        </Button>
-      </nav>
+      <HeaderActions />
     </header>
   );
 }

@@ -10,14 +10,17 @@ import {
 } from "@/lib/media/source-adapters";
 import { isR2Configured } from "@/lib/env/server";
 import { mediaStorage } from "@/lib/storage/media-storage";
-import { tempPreviewSourceKey } from "@/lib/storage/r2-keys";
+import {
+  localPreviewSourceDirectory,
+  tempPreviewSourceKey,
+} from "@/lib/storage/r2-keys";
 import { downloadSourceMedia } from "@/server/importers/media-downloader";
 import {
   canResolveWithProviderApi,
   rapidApiMetadata,
   resolveProviderMediaCandidates,
 } from "@/server/importers/rapidapi-media";
-import { getAdminActorForRequest } from "@/server/services/admin-access";
+import { getUploadActorForRequest } from "@/server/services/upload-access";
 import { storeLocalDownloadedMedia } from "@/server/uploads/local-upload-storage";
 
 const createPreviewSchema = z.object({
@@ -28,12 +31,12 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 export async function POST(request: Request) {
-  const user = await getAdminActorForRequest(request);
+  const user = await getUploadActorForRequest(request);
 
   if (!user) {
     return NextResponse.json(
-      { message: "Admin password is required." },
-      { status: 403 },
+      { message: "Sign in to preview a source." },
+      { status: 401 },
     );
   }
 
@@ -62,6 +65,7 @@ export async function POST(request: Request) {
   try {
     const acquired = await acquirePreviewSource({
       previewId,
+      userId: user.id,
       sourceUrl,
       provider,
     });
@@ -76,7 +80,7 @@ export async function POST(request: Request) {
       durationSeconds: acquired.durationSeconds,
       contentType: acquired.contentType,
       sourceUrl,
-      mediaUrl: `/api/admin/source-previews/media?key=${encodeURIComponent(
+      mediaUrl: `/api/source-previews/media?key=${encodeURIComponent(
         acquired.objectKey,
       )}&filename=${encodeURIComponent(acquired.filename)}`,
     });
@@ -92,6 +96,7 @@ export async function POST(request: Request) {
 
 async function acquirePreviewSource(input: {
   previewId: string;
+  userId: string;
   sourceUrl: string;
   provider: MediaProvider;
 }) {
@@ -103,6 +108,7 @@ async function acquirePreviewSource(input: {
 
     return storePreviewBody({
       previewId: input.previewId,
+      userId: input.userId,
       filename: downloaded.filename,
       contentType:
         downloaded.contentType ?? contentTypeFor(downloaded.filename),
@@ -145,6 +151,7 @@ async function acquirePreviewSource(input: {
 
     return storePreviewBody({
       previewId: input.previewId,
+      userId: input.userId,
       filename: resolved.filename,
       contentType,
       body,
@@ -167,6 +174,7 @@ async function fetchResolvedMedia(mediaUrl: string) {
 
 async function storePreviewBody(input: {
   previewId: string;
+  userId: string;
   filename: string;
   contentType: string;
   body: Buffer | Uint8Array;
@@ -177,7 +185,11 @@ async function storePreviewBody(input: {
   metadata: Record<string, unknown>;
 }) {
   if (isR2Configured()) {
-    const objectKey = tempPreviewSourceKey(input.previewId, input.filename);
+    const objectKey = tempPreviewSourceKey({
+      userId: input.userId,
+      previewId: input.previewId,
+      filename: input.filename,
+    });
 
     await mediaStorage.putObject({
       key: objectKey,
@@ -198,7 +210,10 @@ async function storePreviewBody(input: {
   }
 
   const stored = await storeLocalDownloadedMedia({
-    submissionId: `preview-${input.previewId}`,
+    submissionId: localPreviewSourceDirectory({
+      userId: input.userId,
+      previewId: input.previewId,
+    }),
     filename: input.filename,
     body: input.body,
   });

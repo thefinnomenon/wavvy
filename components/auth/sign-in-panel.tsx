@@ -1,21 +1,23 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
-import { createAuthClient } from "better-auth/react";
-import { magicLinkClient } from "better-auth/client/plugins";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-
-const authClient = createAuthClient({
-  plugins: [magicLinkClient()],
-});
+import { authClient } from "@/lib/auth/client";
+import { signInHref } from "@/lib/auth/redirect";
 
 type SignInPanelProps = {
   googleEnabled: boolean;
+  magicLinkEnabled: boolean;
+  callbackURL: string;
 };
 
-export function SignInPanel({ googleEnabled }: SignInPanelProps) {
+export function SignInPanel({
+  googleEnabled,
+  magicLinkEnabled,
+  callbackURL,
+}: SignInPanelProps) {
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +40,9 @@ export function SignInPanel({ googleEnabled }: SignInPanelProps) {
     try {
       const result = await authClient.signIn.magicLink({
         email: normalizedEmail,
-        callbackURL: "/account",
+        callbackURL,
+        newUserCallbackURL: callbackURL,
+        errorCallbackURL: signInHref(callbackURL),
       });
 
       if (result.error) {
@@ -69,7 +73,9 @@ export function SignInPanel({ googleEnabled }: SignInPanelProps) {
     try {
       const result = await authClient.signIn.social({
         provider: "google",
-        callbackURL: "/account",
+        callbackURL,
+        newUserCallbackURL: callbackURL,
+        errorCallbackURL: signInHref(callbackURL),
       });
 
       if (result.error) {
@@ -98,39 +104,57 @@ export function SignInPanel({ googleEnabled }: SignInPanelProps) {
               ? "Opening Google..."
               : "Continue with Google"}
           </Button>
-          <div className="flex items-center gap-3 text-xs font-bold tracking-[0.08em] text-[#8d8377] uppercase">
-            <span className="h-px flex-1 bg-[#e2dbd0]" />
-            Or
-            <span className="h-px flex-1 bg-[#e2dbd0]" />
-          </div>
+          {magicLinkEnabled ? (
+            <div className="flex items-center gap-3 text-xs font-bold tracking-[0.08em] text-[#8d8377] uppercase">
+              <span className="h-px flex-1 bg-[#e2dbd0]" />
+              Or
+              <span className="h-px flex-1 bg-[#e2dbd0]" />
+            </div>
+          ) : null}
         </>
       ) : null}
 
-      <form
-        className="grid gap-2"
-        onSubmit={(event) => void signInWithMagicLink(event)}
-      >
-        <Input
-          type="email"
-          value={email}
-          onChange={(event) => {
-            setEmail(event.target.value);
-            setError(null);
-            setStatus(null);
-          }}
-          placeholder="you@example.com"
-          autoComplete="email"
-          required
-        />
-        <Button
-          type="submit"
-          variant="secondary"
-          className="w-full"
-          disabled={!email.trim() || pendingAction !== null}
+      {magicLinkEnabled ? (
+        <form
+          className="grid gap-2"
+          onSubmit={(event) => void signInWithMagicLink(event)}
         >
-          {pendingAction === "magic" ? "Sending..." : "Send magic link"}
-        </Button>
-      </form>
+          <label
+            htmlFor="sign-in-email"
+            className="text-sm font-bold text-[#2f2c28]"
+          >
+            Email
+          </label>
+          <Input
+            id="sign-in-email"
+            type="email"
+            value={email}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              setError(null);
+              setStatus(null);
+            }}
+            placeholder="you@example.com"
+            autoComplete="email"
+            required
+          />
+          <Button
+            type="submit"
+            variant="secondary"
+            className="w-full"
+            disabled={!email.trim() || pendingAction !== null}
+          >
+            {pendingAction === "magic"
+              ? "Sending..."
+              : "Email me a sign-in link"}
+          </Button>
+        </form>
+      ) : null}
+      {!googleEnabled && !magicLinkEnabled ? (
+        <p className="text-sm font-semibold text-[#9f2f24]" role="alert">
+          Sign-in providers have not been configured yet.
+        </p>
+      ) : null}
       {status ? (
         <p className="text-sm font-semibold text-[#635c54]" role="status">
           {status}

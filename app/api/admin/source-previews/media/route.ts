@@ -3,16 +3,17 @@ import path from "node:path";
 import { NextResponse } from "next/server";
 
 import { localDataDir } from "@/lib/local-data-dir";
+import { isPreviewObjectKeyForUser } from "@/lib/storage/r2-keys";
 import { mediaStorage } from "@/lib/storage/media-storage";
-import { getAdminActorForRequest } from "@/server/services/admin-access";
+import { getUploadActorForRequest } from "@/server/services/upload-access";
 
 export async function GET(request: Request) {
-  const user = await getAdminActorForRequest(request);
+  const user = await getUploadActorForRequest(request);
 
   if (!user) {
     return NextResponse.json(
-      { message: "Admin password is required." },
-      { status: 403 },
+      { message: "Sign in to view preview media." },
+      { status: 401 },
     );
   }
 
@@ -24,7 +25,7 @@ export async function GET(request: Request) {
 
   if (
     !objectKey ||
-    !isAllowedPreviewObjectKey(objectKey) ||
+    !isPreviewObjectKeyForUser(objectKey, user.id) ||
     filename !== path.basename(filename)
   ) {
     return NextResponse.json(
@@ -64,14 +65,6 @@ export async function GET(request: Request) {
       { status: 502 },
     );
   }
-}
-
-function isAllowedPreviewObjectKey(objectKey: string) {
-  return (
-    !objectKey.includes("..") &&
-    (objectKey.startsWith("tmp/previews/") ||
-      objectKey.startsWith("local/imports/preview-"))
-  );
 }
 
 function mediaHeaders(

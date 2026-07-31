@@ -10,8 +10,31 @@ export function processingSourceKey(submissionId: string, extension: string) {
   return `processing/${submissionId}/source.${stripDot(extension)}`;
 }
 
-export function tempPreviewSourceKey(previewId: string, filename: string) {
-  return `tmp/previews/${previewId}/${sanitizeFilename(filename)}`;
+export function tempPreviewSourceKey(input: {
+  userId: string;
+  previewId: string;
+  filename: string;
+}) {
+  return `tmp/previews/${sanitizePathSegment(input.userId)}/${sanitizePathSegment(input.previewId)}/${sanitizeFilename(input.filename)}`;
+}
+
+export function localPreviewSourceDirectory(input: {
+  userId: string;
+  previewId: string;
+}) {
+  return `previews/${sanitizePathSegment(input.userId)}/${sanitizePathSegment(input.previewId)}`;
+}
+
+export function isPreviewObjectKeyForUser(objectKey: string, userId: string) {
+  if (!objectKey || objectKey.includes("..") || objectKey.includes("\\")) {
+    return false;
+  }
+
+  const safeUserId = sanitizePathSegment(userId);
+  return (
+    objectKey.startsWith(`tmp/previews/${safeUserId}/`) ||
+    objectKey.startsWith(`local/imports/previews/${safeUserId}/`)
+  );
 }
 
 export function wavvDerivativeKey(
@@ -30,6 +53,18 @@ export function wavvDerivativeKey(
 
 function stripDot(extension: string) {
   return extension.replace(/^\./, "");
+}
+
+function sanitizePathSegment(value: string) {
+  const sanitized = value
+    .replace(/[^a-zA-Z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+  if (!sanitized) {
+    throw new Error("Storage path segments must contain letters or numbers.");
+  }
+
+  return sanitized;
 }
 
 function sanitizeFilename(filename: string) {

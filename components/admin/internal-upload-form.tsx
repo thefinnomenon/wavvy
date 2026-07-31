@@ -59,7 +59,11 @@ type PreviewState = {
   code?: string;
 };
 
-export function InternalUploadForm() {
+export function InternalUploadForm({
+  initialSourceUrl = "",
+}: {
+  initialSourceUrl?: string;
+}) {
   const formRef = useRef<HTMLFormElement>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isDirectUploading, setIsDirectUploading] = useState(false);
@@ -68,7 +72,7 @@ export function InternalUploadForm() {
     type: string;
     name: string;
   } | null>(null);
-  const [sourceUrl, setSourceUrl] = useState("");
+  const [sourceUrl, setSourceUrl] = useState(initialSourceUrl);
   const [linkedPreview, setLinkedPreview] = useState<LinkedPreview | null>(
     null,
   );
@@ -215,7 +219,7 @@ export function InternalUploadForm() {
     }
 
     try {
-      const createResponse = await fetch("/api/admin/uploads", {
+      const createResponse = await fetch("/api/uploads", {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -241,7 +245,7 @@ export function InternalUploadForm() {
         "code" in uploadIntent &&
         uploadIntent.code === "R2_NOT_CONFIGURED"
       ) {
-        const localUploadResponse = await fetch("/api/admin/uploads/local", {
+        const localUploadResponse = await fetch("/api/uploads/local", {
           method: "POST",
           body: formData,
         });
@@ -279,7 +283,7 @@ export function InternalUploadForm() {
       }
 
       const completeResponse = await fetch(
-        `/api/admin/uploads/${uploadIntent.submissionId}/complete`,
+        `/api/uploads/${uploadIntent.submissionId}/complete`,
         {
           method: "POST",
         },
@@ -305,7 +309,7 @@ export function InternalUploadForm() {
   }
 
   async function submitSourceUrl(formData: FormData) {
-    const response = await fetch("/api/admin/source-submissions", {
+    const response = await fetch("/api/source-submissions", {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -738,7 +742,7 @@ function LinkedPreviewLoader({
       });
 
       try {
-        const response = await fetch("/api/admin/source-previews", {
+        const response = await fetch("/api/source-previews", {
           method: "POST",
           headers: {
             "content-type": "application/json",

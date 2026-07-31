@@ -71,6 +71,13 @@ export function isGoogleAuthConfigured() {
   return Boolean(serverEnv.GOOGLE_CLIENT_ID && serverEnv.GOOGLE_CLIENT_SECRET);
 }
 
+export function isMagicLinkConfigured() {
+  return (
+    process.env.NODE_ENV !== "production" ||
+    Boolean(serverEnv.RESEND_API_KEY && serverEnv.EMAIL_FROM)
+  );
+}
+
 export function isVoiceGenerationEnabled() {
   return serverEnv.VOICE_GENERATION_ENABLED === "true";
 }

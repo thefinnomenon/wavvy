@@ -9,18 +9,18 @@ import {
 } from "@/lib/media/trim";
 import { validateUpload } from "@/lib/validation/upload";
 import { queueSubmissionProcessingPipeline } from "@/server/jobs/submission-pipeline";
-import { getAdminActorForRequest } from "@/server/services/admin-access";
+import { getUploadActorForRequest } from "@/server/services/upload-access";
 import { storeLocalUpload } from "@/server/uploads/local-upload-storage";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
-  const user = await getAdminActorForRequest(request);
+  const user = await getUploadActorForRequest(request);
 
   if (!user) {
     return NextResponse.json(
-      { message: "Admin password is required." },
-      { status: 403 },
+      { message: "Sign in to upload a Wavv." },
+      { status: 401 },
     );
   }
 

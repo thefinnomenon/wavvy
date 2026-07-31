@@ -4,7 +4,7 @@ import type { Prisma } from "@prisma/client";
 
 import { requirePrisma } from "@/lib/db/prisma";
 import { queueSubmissionProcessingPipeline } from "@/server/jobs/submission-pipeline";
-import { getAdminActorForRequest } from "@/server/services/admin-access";
+import { getUploadActorForRequest } from "@/server/services/upload-access";
 
 type RouteContext = {
   params: Promise<{
@@ -13,19 +13,19 @@ type RouteContext = {
 };
 
 export async function POST(request: Request, context: RouteContext) {
-  const user = await getAdminActorForRequest(request);
+  const user = await getUploadActorForRequest(request);
 
   if (!user) {
     return NextResponse.json(
-      { message: "Admin password is required." },
-      { status: 403 },
+      { message: "Sign in to complete an upload." },
+      { status: 401 },
     );
   }
 
   const { submissionId } = await context.params;
   const prisma = requirePrisma();
-  const submission = await prisma.submission.findUnique({
-    where: { id: submissionId },
+  const submission = await prisma.submission.findFirst({
+    where: { id: submissionId, userId: user.id },
     include: {
       jobs: {
         where: {
