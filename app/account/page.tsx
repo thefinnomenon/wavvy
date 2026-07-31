@@ -17,7 +17,7 @@ export default async function AccountPage() {
   return (
     <>
       <SiteHeader />
-      <main className="mx-auto grid min-h-screen w-full max-w-4xl gap-6 px-4 pb-12 sm:px-6">
+      <main className="mx-auto grid w-full max-w-4xl gap-6 px-4 pb-12 sm:px-6">
         <h1 className="text-4xl font-black tracking-normal text-[#2f2c28]">
           Account
         </h1>

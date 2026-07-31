@@ -14,3 +14,4 @@ test/fixtures/rapidapi-downloader-bench.local.json
 skills-lock.json
 .env*
 !.env.example
+.DS_Store
