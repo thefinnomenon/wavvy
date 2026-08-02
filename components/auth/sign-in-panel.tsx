@@ -10,17 +10,22 @@ import { signInHref } from "@/lib/auth/redirect";
 type SignInPanelProps = {
   googleEnabled: boolean;
   magicLinkEnabled: boolean;
+  developmentMagicLinkEnabled: boolean;
   callbackURL: string;
 };
 
 export function SignInPanel({
   googleEnabled,
   magicLinkEnabled,
+  developmentMagicLinkEnabled,
   callbackURL,
 }: SignInPanelProps) {
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [developmentMagicLink, setDevelopmentMagicLink] = useState<
+    string | null
+  >(null);
   const [pendingAction, setPendingAction] = useState<"google" | "magic" | null>(
     null,
   );
@@ -34,15 +39,24 @@ export function SignInPanel({
     }
 
     setError(null);
-    setStatus("Sending magic link...");
+    setStatus(
+      developmentMagicLinkEnabled
+        ? "Creating local sign-in link..."
+        : "Sending magic link...",
+    );
+    setDevelopmentMagicLink(null);
     setPendingAction("magic");
 
     try {
+      const developmentRequestId = developmentMagicLinkEnabled
+        ? crypto.randomUUID()
+        : undefined;
       const result = await authClient.signIn.magicLink({
         email: normalizedEmail,
         callbackURL,
         newUserCallbackURL: callbackURL,
         errorCallbackURL: signInHref(callbackURL),
+        metadata: developmentRequestId ? { developmentRequestId } : undefined,
       });
 
       if (result.error) {
@@ -51,7 +65,27 @@ export function SignInPanel({
         return;
       }
 
-      setStatus("Check your email for a sign-in link.");
+      if (developmentRequestId) {
+        const response = await fetch(
+          `/api/auth/dev-magic-link?requestId=${encodeURIComponent(developmentRequestId)}`,
+          { cache: "no-store" },
+        );
+        const payload = (await response.json().catch(() => null)) as {
+          url?: unknown;
+        } | null;
+        const localMagicLink = developmentMagicLinkUrl(payload?.url);
+
+        if (!response.ok || !localMagicLink) {
+          setError("The local sign-in link could not be prepared.");
+          setStatus(null);
+          return;
+        }
+
+        setDevelopmentMagicLink(localMagicLink);
+        setStatus("Open the local sign-in link below.");
+      } else {
+        setStatus("Check your email for a sign-in link.");
+      }
     } catch {
       setError("Magic link sign-in could not start.");
       setStatus(null);
@@ -133,6 +167,7 @@ export function SignInPanel({
               setEmail(event.target.value);
               setError(null);
               setStatus(null);
+              setDevelopmentMagicLink(null);
             }}
             placeholder="you@example.com"
             autoComplete="email"
@@ -145,8 +180,12 @@ export function SignInPanel({
             disabled={!email.trim() || pendingAction !== null}
           >
             {pendingAction === "magic"
-              ? "Sending..."
-              : "Email me a sign-in link"}
+              ? developmentMagicLinkEnabled
+                ? "Creating..."
+                : "Sending..."
+              : developmentMagicLinkEnabled
+                ? "Create local sign-in link"
+                : "Email me a sign-in link"}
           </Button>
         </form>
       ) : null}
@@ -160,6 +199,11 @@ export function SignInPanel({
           {status}
         </p>
       ) : null}
+      {developmentMagicLink ? (
+        <Button asChild className="w-full">
+          <a href={developmentMagicLink}>Continue signing in locally</a>
+        </Button>
+      ) : null}
       {error ? (
         <p className="text-sm font-semibold text-[#9f2f24]" role="alert">
           {error}
@@ -167,4 +211,20 @@ export function SignInPanel({
       ) : null}
     </div>
   );
+}
+
+function developmentMagicLinkUrl(value: unknown) {
+  if (typeof value !== "string") {
+    return null;
+  }
+
+  try {
+    const url = new URL(value);
+    return url.origin === window.location.origin &&
+      url.pathname === "/api/auth/magic-link/verify"
+      ? url.toString()
+      : null;
+  } catch {
+    return null;
+  }
 }

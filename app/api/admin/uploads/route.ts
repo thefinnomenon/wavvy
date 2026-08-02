@@ -8,6 +8,11 @@ import {
   validateThumbnailSecond,
   validateTrimRange,
 } from "@/lib/media/trim";
+import {
+  DEFAULT_COVER_CROP_SIZE_RATIO,
+  MAX_COVER_CROP_SIZE_RATIO,
+  MIN_COVER_CROP_SIZE_RATIO,
+} from "@/lib/media/thumbnail-crop";
 import { mediaStorage } from "@/lib/storage/media-storage";
 import { originalUploadKey } from "@/lib/storage/r2-keys";
 import { validateUpload } from "@/lib/validation/upload";
@@ -26,6 +31,11 @@ const createUploadIntentSchema = z.object({
   thumbnailSeconds: z.number().nonnegative().optional(),
   coverCropX: z.number().min(0).max(1).optional(),
   coverCropY: z.number().min(0).max(1).optional(),
+  coverCropSize: z
+    .number()
+    .min(MIN_COVER_CROP_SIZE_RATIO)
+    .max(MAX_COVER_CROP_SIZE_RATIO)
+    .optional(),
 });
 
 export async function POST(request: Request) {
@@ -42,7 +52,10 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         code: "R2_NOT_CONFIGURED",
-        message: "Cloudflare R2 is not configured.",
+        message:
+          process.env.NODE_ENV === "production"
+            ? "Cloudflare R2 is not configured."
+            : "Local development stores uploads on this machine.",
       },
       { status: 503 },
     );
@@ -92,6 +105,7 @@ export async function POST(request: Request) {
   const cropError = validateThumbnailCrop({
     coverCropX: parsed.data.coverCropX,
     coverCropY: parsed.data.coverCropY,
+    coverCropSize: parsed.data.coverCropSize,
   });
 
   if (cropError) {
@@ -126,6 +140,8 @@ export async function POST(request: Request) {
             : {
                 x: parsed.data.coverCropX,
                 y: parsed.data.coverCropY,
+                size:
+                  parsed.data.coverCropSize ?? DEFAULT_COVER_CROP_SIZE_RATIO,
               },
       },
     },

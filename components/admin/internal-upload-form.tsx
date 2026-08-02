@@ -27,7 +27,9 @@ import {
   type SetStateAction,
 } from "react";
 import { Range } from "react-range";
+import { useRouter } from "next/navigation";
 
+import { SubmissionProgress } from "@/components/create/submission-progress";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -38,6 +40,16 @@ import {
   TagsInputList,
 } from "@/components/ui/tags-input";
 import { detectMediaProvider } from "@/lib/media/source-adapters";
+import {
+  coverCropFromCornerDrag,
+  coverCropSizeFromPinch,
+  coverCropWidthRatio,
+  DEFAULT_COVER_CROP_SIZE_RATIO,
+  effectiveCoverCropSizeRatio,
+  MAX_COVER_CROP_SIZE_RATIO,
+  MIN_COVER_CROP_SIZE_RATIO,
+  type MediaDimensions,
+} from "@/lib/media/thumbnail-crop";
 import { MAX_TRIM_SECONDS, MIN_TRIM_SECONDS } from "@/lib/media/trim";
 import {
   canTrimUploadSource,
@@ -47,12 +59,37 @@ import {
 import { toast } from "sonner";
 
 const TRIM_STEP_SECONDS = 0.05;
-const COVER_CROP_SIZE_RATIO = 0.42;
-
-type MediaDimensions = {
-  width: number;
-  height: number;
+type CoverCropCorner = "northwest" | "northeast" | "southwest" | "southeast";
+type CoverCropPointer = {
+  x: number;
+  y: number;
 };
+const coverCropCorners: Array<{
+  corner: CoverCropCorner;
+  label: string;
+  className: string;
+}> = [
+  {
+    corner: "northwest",
+    label: "Resize cover crop from top left",
+    className: "-top-[22px] -left-[22px] cursor-nwse-resize",
+  },
+  {
+    corner: "northeast",
+    label: "Resize cover crop from top right",
+    className: "-top-[22px] -right-[22px] cursor-nesw-resize",
+  },
+  {
+    corner: "southwest",
+    label: "Resize cover crop from bottom left",
+    className: "-bottom-[22px] -left-[22px] cursor-nesw-resize",
+  },
+  {
+    corner: "southeast",
+    label: "Resize cover crop from bottom right",
+    className: "-right-[22px] -bottom-[22px] cursor-nwse-resize",
+  },
+];
 type PreviewState = {
   status: "idle" | "loading" | "error";
   message: string;
@@ -61,12 +98,17 @@ type PreviewState = {
 
 export function InternalUploadForm({
   initialSourceUrl = "",
+  initialSubmissionId = "",
 }: {
   initialSourceUrl?: string;
+  initialSubmissionId?: string;
 }) {
+  const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isDirectUploading, setIsDirectUploading] = useState(false);
+  const [pendingSubmissionId, setPendingSubmissionId] =
+    useState(initialSubmissionId);
   const [filePreview, setFilePreview] = useState<{
     url: string;
     type: string;
@@ -85,6 +127,9 @@ export function InternalUploadForm({
   const [thumbnailSeconds, setThumbnailSeconds] = useState("");
   const [coverCropX, setCoverCropX] = useState("0.5");
   const [coverCropY, setCoverCropY] = useState("0.5");
+  const [coverCropSize, setCoverCropSize] = useState(
+    String(DEFAULT_COVER_CROP_SIZE_RATIO),
+  );
   const [isTrimConfirmed, setIsTrimConfirmed] = useState(false);
   const [isCoverConfirmed, setIsCoverConfirmed] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
@@ -184,16 +229,33 @@ export function InternalUploadForm({
     setThumbnailSeconds("");
     setCoverCropX("0.5");
     setCoverCropY("0.5");
+    setCoverCropSize(String(DEFAULT_COVER_CROP_SIZE_RATIO));
     setIsTrimConfirmed(false);
     setIsCoverConfirmed(false);
     setTags([]);
     setMediaActions(null);
   }, []);
 
-  const handleSubmissionSuccess = useCallback(() => {
+  const handleSubmissionQueued = useCallback(
+    (submission: CompleteUploadResponse) => {
+      resetSourceSelection();
+      setPendingSubmissionId(submission.submissionId);
+      router.replace(
+        `/create?${new URLSearchParams({
+          submission: submission.submissionId,
+        }).toString()}`,
+        { scroll: false },
+      );
+      showToast("success", "Upload complete. Creating your Wavv now.");
+    },
+    [resetSourceSelection, router, showToast],
+  );
+
+  const handleCreateAnother = useCallback(() => {
     resetSourceSelection();
-    showToast("success", "Submitted. It will publish after processing.");
-  }, [resetSourceSelection, showToast]);
+    setPendingSubmissionId("");
+    router.replace("/create", { scroll: false });
+  }, [resetSourceSelection, router]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     const form = event.currentTarget;
@@ -205,8 +267,8 @@ export function InternalUploadForm({
 
     if (!(file instanceof File) || file.size <= 0) {
       try {
-        await submitSourceUrl(formData);
-        handleSubmissionSuccess();
+        const result = await submitSourceUrl(formData);
+        handleSubmissionQueued(result);
       } catch (error) {
         const message =
           error instanceof Error ? error.message : "Source link failed.";
@@ -235,6 +297,7 @@ export function InternalUploadForm({
           thumbnailSeconds: readOptionalNumber(formData, "thumbnailSeconds"),
           coverCropX: readOptionalNumber(formData, "coverCropX"),
           coverCropY: readOptionalNumber(formData, "coverCropY"),
+          coverCropSize: readOptionalNumber(formData, "coverCropSize"),
         }),
       });
       const uploadIntent = (await readJsonResponse(createResponse)) as
@@ -261,7 +324,7 @@ export function InternalUploadForm({
           );
         }
 
-        handleSubmissionSuccess();
+        handleSubmissionQueued(localUploadResult);
         return;
       }
 
@@ -299,7 +362,7 @@ export function InternalUploadForm({
         );
       }
 
-      handleSubmissionSuccess();
+      handleSubmissionQueued(completeResult);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Upload failed.";
       showToast("error", message);
@@ -324,6 +387,7 @@ export function InternalUploadForm({
         thumbnailSeconds: readOptionalNumber(formData, "thumbnailSeconds"),
         coverCropX: readOptionalNumber(formData, "coverCropX"),
         coverCropY: readOptionalNumber(formData, "coverCropY"),
+        coverCropSize: readOptionalNumber(formData, "coverCropSize"),
       }),
     });
     const result = (await readJsonResponse(response)) as
@@ -336,6 +400,8 @@ export function InternalUploadForm({
           : "Source link could not be submitted.",
       );
     }
+
+    return result;
   }
 
   function handleTagInputKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
@@ -352,6 +418,15 @@ export function InternalUploadForm({
     event.preventDefault();
     setTags((currentTags) => appendTag(currentTags, nextTag));
     event.currentTarget.value = "";
+  }
+
+  if (pendingSubmissionId) {
+    return (
+      <SubmissionProgress
+        submissionId={pendingSubmissionId}
+        onCreateAnother={handleCreateAnother}
+      />
+    );
   }
 
   return (
@@ -428,6 +503,7 @@ export function InternalUploadForm({
                 setThumbnailSeconds("");
                 setCoverCropX("0.5");
                 setCoverCropY("0.5");
+                setCoverCropSize(String(DEFAULT_COVER_CROP_SIZE_RATIO));
                 setIsTrimConfirmed(false);
                 setIsCoverConfirmed(false);
                 setTags([]);
@@ -461,6 +537,7 @@ export function InternalUploadForm({
                   setThumbnailSeconds("");
                   setCoverCropX("0.5");
                   setCoverCropY("0.5");
+                  setCoverCropSize(String(DEFAULT_COVER_CROP_SIZE_RATIO));
                   setIsTrimConfirmed(false);
                   setIsCoverConfirmed(false);
                   setTags([]);
@@ -499,6 +576,8 @@ export function InternalUploadForm({
               setCoverCropX={setCoverCropX}
               coverCropY={coverCropY}
               setCoverCropY={setCoverCropY}
+              coverCropSize={coverCropSize}
+              setCoverCropSize={setCoverCropSize}
               isTrimConfirmed={isTrimConfirmed}
               setIsTrimConfirmed={setIsTrimConfirmed}
               isCoverConfirmed={isCoverConfirmed}
@@ -582,6 +661,7 @@ export function InternalUploadForm({
         <input type="hidden" name="thumbnailSeconds" value={thumbnailSeconds} />
         <input type="hidden" name="coverCropX" value={coverCropX} />
         <input type="hidden" name="coverCropY" value={coverCropY} />
+        <input type="hidden" name="coverCropSize" value={coverCropSize} />
       </section>
     </form>
   );
@@ -605,6 +685,8 @@ function MediaPreview({
   setCoverCropX,
   coverCropY,
   setCoverCropY,
+  coverCropSize,
+  setCoverCropSize,
   isTrimConfirmed,
   setIsTrimConfirmed,
   isCoverConfirmed,
@@ -630,6 +712,8 @@ function MediaPreview({
   setCoverCropX: Dispatch<SetStateAction<string>>;
   coverCropY: string;
   setCoverCropY: Dispatch<SetStateAction<string>>;
+  coverCropSize: string;
+  setCoverCropSize: Dispatch<SetStateAction<string>>;
   isTrimConfirmed: boolean;
   setIsTrimConfirmed: Dispatch<SetStateAction<boolean>>;
   isCoverConfirmed: boolean;
@@ -708,6 +792,8 @@ function MediaPreview({
       setCoverCropX={setCoverCropX}
       coverCropY={coverCropY}
       setCoverCropY={setCoverCropY}
+      coverCropSize={coverCropSize}
+      setCoverCropSize={setCoverCropSize}
       isTrimConfirmed={isTrimConfirmed}
       setIsTrimConfirmed={setIsTrimConfirmed}
       isCoverConfirmed={isCoverConfirmed}
@@ -850,6 +936,8 @@ function MediaScrubber({
   setCoverCropX,
   coverCropY,
   setCoverCropY,
+  coverCropSize,
+  setCoverCropSize,
   isTrimConfirmed,
   setIsTrimConfirmed,
   isCoverConfirmed,
@@ -872,6 +960,8 @@ function MediaScrubber({
   setCoverCropX: Dispatch<SetStateAction<string>>;
   coverCropY: string;
   setCoverCropY: Dispatch<SetStateAction<string>>;
+  coverCropSize: string;
+  setCoverCropSize: Dispatch<SetStateAction<string>>;
   isTrimConfirmed: boolean;
   setIsTrimConfirmed: Dispatch<SetStateAction<boolean>>;
   isCoverConfirmed: boolean;
@@ -898,8 +988,33 @@ function MediaScrubber({
   const thumbnail = clampNumber(Number(thumbnailSeconds || start), start, end);
   const cropX = clampNumber(Number(coverCropX || 0.5), 0, 1);
   const cropY = clampNumber(Number(coverCropY || 0.5), 0, 1);
+  const cropSize = effectiveCoverCropSizeRatio({
+    sizeRatio: Number(coverCropSize || DEFAULT_COVER_CROP_SIZE_RATIO),
+  });
+  const cropWidthRatio = coverCropWidthRatio({
+    dimensions: mediaDimensions,
+    sizeRatio: cropSize,
+  });
   const cropAreaRef = useRef<HTMLDivElement | null>(null);
   const cropBoxRef = useRef<HTMLDivElement | null>(null);
+  const cropDragRef = useRef<{
+    pointerId: number;
+    offsetX: number;
+    offsetY: number;
+  } | null>(null);
+  const cropResizeRef = useRef<{
+    pointerId: number;
+    anchorX: number;
+    anchorY: number;
+    directionX: -1 | 1;
+    directionY: -1 | 1;
+  } | null>(null);
+  const cropTouchPointersRef = useRef(new Map<number, CoverCropPointer>());
+  const cropPinchRef = useRef<{
+    pointerIds: [number, number];
+    startDistance: number;
+    startSize: number;
+  } | null>(null);
   const isCompactCoverPreview = isCoverConfirmed && isVideo;
   const mediaFrameStyle = getMediaFrameStyle(mediaDimensions);
 
@@ -1084,6 +1199,7 @@ function MediaScrubber({
     setThumbnailSeconds(isVideo ? formatSeconds(nextThumbnail) : "");
     setCoverCropX("0.5");
     setCoverCropY("0.5");
+    setCoverCropSize(String(DEFAULT_COVER_CROP_SIZE_RATIO));
 
     if (isVideo) {
       seekTo(nextThumbnail);
@@ -1094,6 +1210,7 @@ function MediaScrubber({
     seekTo,
     setCoverCropX,
     setCoverCropY,
+    setCoverCropSize,
     setIsCoverConfirmed,
     setIsTrimConfirmed,
     setThumbnailSeconds,
@@ -1124,29 +1241,28 @@ function MediaScrubber({
     seekTo(nextThumbnail);
   }
 
-  function updateCoverCropFromPointer(
-    event: ReactPointerEvent<HTMLDivElement>,
+  function setCoverCropPosition(
+    centerX: number,
+    centerY: number,
+    sizeWidthRatio = cropWidthRatio,
   ) {
     const cropArea = cropAreaRef.current?.getBoundingClientRect();
-    const cropBox = cropBoxRef.current?.getBoundingClientRect();
 
-    if (!cropArea || !cropBox) {
+    if (!cropArea) {
       return;
     }
 
-    event.preventDefault();
-
-    const halfWidth = cropBox.width / 2;
-    const halfHeight = cropBox.height / 2;
+    const halfWidth = (sizeWidthRatio * cropArea.width) / 2;
+    const halfHeight = halfWidth;
     const nextX =
       clampNumber(
-        event.clientX - cropArea.left,
+        centerX - cropArea.left,
         halfWidth,
         cropArea.width - halfWidth,
       ) / cropArea.width;
     const nextY =
       clampNumber(
-        event.clientY - cropArea.top,
+        centerY - cropArea.top,
         halfHeight,
         cropArea.height - halfHeight,
       ) / cropArea.height;
@@ -1157,16 +1273,248 @@ function MediaScrubber({
   }
 
   function startCoverCropDrag(event: ReactPointerEvent<HTMLDivElement>) {
-    event.currentTarget.setPointerCapture(event.pointerId);
-    updateCoverCropFromPointer(event);
-  }
+    const cropBox = cropBoxRef.current?.getBoundingClientRect();
 
-  function dragCoverCrop(event: ReactPointerEvent<HTMLDivElement>) {
-    if (event.buttons !== 1) {
+    if (!cropBox) {
       return;
     }
 
-    updateCoverCropFromPointer(event);
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+
+    if (event.pointerType === "touch") {
+      const touchPointers = cropTouchPointersRef.current;
+      touchPointers.set(event.pointerId, {
+        x: event.clientX,
+        y: event.clientY,
+      });
+
+      if (touchPointers.size >= 2) {
+        const [first, second] = [...touchPointers.entries()].slice(0, 2);
+
+        cropPinchRef.current = {
+          pointerIds: [first[0], second[0]],
+          startDistance: pointDistance(first[1], second[1]),
+          startSize: cropSize,
+        };
+        cropDragRef.current = null;
+        return;
+      }
+    }
+
+    cropDragRef.current = {
+      pointerId: event.pointerId,
+      offsetX: event.clientX - (cropBox.left + cropBox.width / 2),
+      offsetY: event.clientY - (cropBox.top + cropBox.height / 2),
+    };
+  }
+
+  function dragCoverCrop(event: ReactPointerEvent<HTMLDivElement>) {
+    if (
+      event.pointerType === "touch" &&
+      cropTouchPointersRef.current.has(event.pointerId)
+    ) {
+      cropTouchPointersRef.current.set(event.pointerId, {
+        x: event.clientX,
+        y: event.clientY,
+      });
+
+      const pinch = cropPinchRef.current;
+
+      if (pinch?.pointerIds.includes(event.pointerId)) {
+        const first = cropTouchPointersRef.current.get(pinch.pointerIds[0]);
+        const second = cropTouchPointersRef.current.get(pinch.pointerIds[1]);
+
+        if (first && second) {
+          event.preventDefault();
+          updateCoverCropSize(
+            coverCropSizeFromPinch({
+              startSizeRatio: pinch.startSize,
+              startDistance: pinch.startDistance,
+              currentDistance: pointDistance(first, second),
+            }),
+          );
+          return;
+        }
+      }
+    }
+
+    const drag = cropDragRef.current;
+
+    if (!drag || drag.pointerId !== event.pointerId) {
+      return;
+    }
+
+    event.preventDefault();
+    setCoverCropPosition(
+      event.clientX - drag.offsetX,
+      event.clientY - drag.offsetY,
+    );
+  }
+
+  function startCoverCropResize(
+    event: ReactPointerEvent<HTMLButtonElement>,
+    corner: CoverCropCorner,
+  ) {
+    if (event.pointerType === "touch") {
+      return;
+    }
+
+    const cropBox = cropBoxRef.current?.getBoundingClientRect();
+
+    if (!cropBox) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const fromLeft = corner === "northwest" || corner === "southwest";
+    const fromTop = corner === "northwest" || corner === "northeast";
+
+    cropResizeRef.current = {
+      pointerId: event.pointerId,
+      anchorX: fromLeft ? cropBox.right : cropBox.left,
+      anchorY: fromTop ? cropBox.bottom : cropBox.top,
+      directionX: fromLeft ? -1 : 1,
+      directionY: fromTop ? -1 : 1,
+    };
+  }
+
+  function resizeCoverCrop(event: ReactPointerEvent<HTMLButtonElement>) {
+    const resize = cropResizeRef.current;
+    const cropArea = cropAreaRef.current?.getBoundingClientRect();
+
+    if (!resize || resize.pointerId !== event.pointerId || !cropArea) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    const nextCrop = coverCropFromCornerDrag({
+      area: {
+        left: cropArea.left,
+        top: cropArea.top,
+        width: cropArea.width,
+        height: cropArea.height,
+      },
+      anchor: {
+        x: resize.anchorX,
+        y: resize.anchorY,
+      },
+      pointer: {
+        x: event.clientX,
+        y: event.clientY,
+      },
+      directionX: resize.directionX,
+      directionY: resize.directionY,
+    });
+
+    if (nextCrop) {
+      updateCoverCropSize(nextCrop.sizeRatio, {
+        x: nextCrop.centerX,
+        y: nextCrop.centerY,
+      });
+    }
+  }
+
+  function updateCoverCropSize(value: number, center?: CoverCropPointer) {
+    const nextSize = clampNumber(
+      value,
+      MIN_COVER_CROP_SIZE_RATIO,
+      MAX_COVER_CROP_SIZE_RATIO,
+    );
+    const nextWidthRatio = coverCropWidthRatio({
+      dimensions: mediaDimensions,
+      sizeRatio: nextSize,
+    });
+    const cropArea = cropAreaRef.current?.getBoundingClientRect();
+
+    setCoverCropSize(formatCropCoordinate(nextSize));
+    setIsCoverConfirmed(false);
+
+    if (cropArea) {
+      setCoverCropPosition(
+        center?.x ?? cropArea.left + cropX * cropArea.width,
+        center?.y ?? cropArea.top + cropY * cropArea.height,
+        nextWidthRatio,
+      );
+    }
+  }
+
+  function finishCoverCropPointer(event: ReactPointerEvent<HTMLElement>) {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+
+    const wasTouchPointer = cropTouchPointersRef.current.delete(
+      event.pointerId,
+    );
+
+    if (
+      wasTouchPointer &&
+      cropPinchRef.current?.pointerIds.includes(event.pointerId)
+    ) {
+      cropPinchRef.current = null;
+      const remainingTouch = [...cropTouchPointersRef.current.entries()][0];
+      const cropBox = cropBoxRef.current?.getBoundingClientRect();
+
+      if (remainingTouch && cropBox) {
+        cropDragRef.current = {
+          pointerId: remainingTouch[0],
+          offsetX: remainingTouch[1].x - (cropBox.left + cropBox.width / 2),
+          offsetY: remainingTouch[1].y - (cropBox.top + cropBox.height / 2),
+        };
+      }
+    }
+
+    if (cropDragRef.current?.pointerId === event.pointerId) {
+      cropDragRef.current = null;
+    }
+
+    if (cropResizeRef.current?.pointerId === event.pointerId) {
+      cropResizeRef.current = null;
+    }
+  }
+
+  function moveCoverCropWithKeyboard(
+    event: ReactKeyboardEvent<HTMLDivElement>,
+  ) {
+    const cropArea = cropAreaRef.current?.getBoundingClientRect();
+    const step = event.shiftKey ? 0.05 : 0.01;
+    const offsets: Record<string, [number, number]> = {
+      ArrowLeft: [-step, 0],
+      ArrowRight: [step, 0],
+      ArrowUp: [0, -step],
+      ArrowDown: [0, step],
+    };
+    const offset = offsets[event.key];
+
+    if (!offset || !cropArea) {
+      return;
+    }
+
+    event.preventDefault();
+    setCoverCropPosition(
+      cropArea.left + (cropX + offset[0]) * cropArea.width,
+      cropArea.top + (cropY + offset[1]) * cropArea.height,
+    );
+  }
+
+  function resizeCoverCropWithKeyboard(
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+  ) {
+    const grow = ["+", "=", "ArrowRight", "ArrowUp"].includes(event.key);
+    const shrink = ["-", "_", "ArrowLeft", "ArrowDown"].includes(event.key);
+
+    if (!grow && !shrink) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    updateCoverCropSize(cropSize + (grow ? 0.04 : -0.04));
   }
 
   const confirmCoverImage = useCallback(() => {
@@ -1372,6 +1720,7 @@ function MediaScrubber({
             thumbnail={thumbnail}
             cropX={cropX}
             cropY={cropY}
+            cropSize={cropSize}
           />
         ) : null}
 
@@ -1379,21 +1728,59 @@ function MediaScrubber({
           <div
             ref={cropAreaRef}
             aria-label="Cover crop area"
-            className="pointer-events-none absolute inset-0 z-10"
+            className="pointer-events-none absolute inset-0"
           >
             <div
               ref={cropBoxRef}
-              aria-label="Cover crop"
+              aria-label="Move cover crop"
+              aria-description="Drag to move. Drag any corner to resize with a mouse, or pinch with two fingers on a touch screen."
+              data-cover-crop
               tabIndex={0}
-              className="pointer-events-auto absolute aspect-square w-[42%] cursor-move touch-none rounded-[6px] border-2 border-[#ec4b36] shadow-[0_0_0_9999px_rgba(0,0,0,0.35)] outline-none focus-visible:ring-2 focus-visible:ring-[#ec4b36]/40"
+              className="pointer-events-auto absolute z-30 aspect-square cursor-move touch-none rounded-[6px] border-2 border-[#ec4b36] shadow-[0_0_0_9999px_rgba(0,0,0,0.35)] outline-none focus-visible:ring-2 focus-visible:ring-[#ec4b36]/40"
               style={{
                 left: `${cropX * 100}%`,
                 top: `${cropY * 100}%`,
+                width: `${cropWidthRatio * 100}%`,
                 transform: "translate(-50%, -50%)",
               }}
               onPointerDown={startCoverCropDrag}
               onPointerMove={dragCoverCrop}
-            />
+              onPointerUp={finishCoverCropPointer}
+              onPointerCancel={finishCoverCropPointer}
+              onLostPointerCapture={finishCoverCropPointer}
+              onKeyDown={moveCoverCropWithKeyboard}
+            >
+              {coverCropCorners.map(({ corner, label, className }) => (
+                <button
+                  key={corner}
+                  type="button"
+                  aria-label={label}
+                  aria-describedby="resize-cover-crop-help"
+                  data-cover-crop-corner={corner}
+                  className={`absolute z-10 grid size-11 touch-none place-items-center rounded-full bg-transparent focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none [@media(pointer:coarse)]:hidden ${className}`}
+                  onPointerDown={(event) => startCoverCropResize(event, corner)}
+                  onPointerMove={resizeCoverCrop}
+                  onPointerUp={finishCoverCropPointer}
+                  onPointerCancel={finishCoverCropPointer}
+                  onLostPointerCapture={finishCoverCropPointer}
+                  onKeyDown={resizeCoverCropWithKeyboard}
+                >
+                  <span className="block size-3.5 rounded-[3px] border-2 border-white bg-[#ec4b36] shadow-md" />
+                </button>
+              ))}
+              <span id="resize-cover-crop-help" className="sr-only">
+                Drag a corner diagonally, use the arrow keys, or pinch with two
+                fingers to resize the cover square.
+              </span>
+            </div>
+            <p className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-black/65 px-3 py-1.5 text-center text-xs font-black whitespace-nowrap text-white shadow-sm">
+              <span className="[@media(pointer:coarse)]:hidden">
+                Drag to move · corners to resize
+              </span>
+              <span className="hidden [@media(pointer:coarse)]:inline">
+                Drag to move · pinch to resize
+              </span>
+            </p>
           </div>
         ) : null}
 
@@ -1450,7 +1837,9 @@ function MediaScrubber({
       </div>
       <div className="sr-only" aria-live="polite">
         Trim {formatSeconds(start)} to {formatSeconds(end)}. Current playback{" "}
-        {formatSeconds(currentTime)}.
+        {formatSeconds(currentTime)}. Cover crop size{" "}
+        {Math.round(cropSize * 100)}
+        percent.
       </div>
     </div>
   );
@@ -1463,6 +1852,7 @@ function CoverImagePreview({
   thumbnail,
   cropX,
   cropY,
+  cropSize,
 }: {
   source: string;
   start: number;
@@ -1470,6 +1860,7 @@ function CoverImagePreview({
   thumbnail: number;
   cropX: number;
   cropY: number;
+  cropSize: number;
 }) {
   const coverVideoRef = useRef<HTMLVideoElement | null>(null);
   const audioVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -1480,6 +1871,7 @@ function CoverImagePreview({
     dimensions: coverDimensions,
     cropX,
     cropY,
+    cropSize,
   });
 
   useEffect(() => {
@@ -2164,6 +2556,10 @@ function formatDurationLabel(value: number) {
   return Number.isInteger(rounded) ? `${rounded}s` : `${rounded.toFixed(1)}s`;
 }
 
+function pointDistance(first: CoverCropPointer, second: CoverCropPointer) {
+  return Math.hypot(second.x - first.x, second.y - first.y);
+}
+
 function formatCropCoordinate(value: number) {
   return String(Math.round(clampNumber(value, 0, 1) * 1000) / 1000);
 }
@@ -2200,6 +2596,7 @@ function getCoverFrameStyle(input: {
   dimensions: MediaDimensions | null;
   cropX: number;
   cropY: number;
+  cropSize: number;
 }): CSSProperties {
   if (!input.dimensions) {
     return {
@@ -2209,11 +2606,9 @@ function getCoverFrameStyle(input: {
     };
   }
 
-  const sourceSize = Math.min(
-    input.dimensions.width,
-    input.dimensions.height,
-    input.dimensions.width * COVER_CROP_SIZE_RATIO,
-  );
+  const sourceSize =
+    Math.min(input.dimensions.width, input.dimensions.height) *
+    effectiveCoverCropSizeRatio({ sizeRatio: input.cropSize });
   const widthScale = input.dimensions.width / sourceSize;
   const heightScale = input.dimensions.height / sourceSize;
 

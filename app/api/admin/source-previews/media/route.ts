@@ -3,6 +3,7 @@ import path from "node:path";
 import { NextResponse } from "next/server";
 
 import { localDataDir } from "@/lib/local-data-dir";
+import { isR2Configured } from "@/lib/env/server";
 import { isPreviewObjectKeyForUser } from "@/lib/storage/r2-keys";
 import { mediaStorage } from "@/lib/storage/media-storage";
 import { getUploadActorForRequest } from "@/server/services/upload-access";
@@ -44,6 +45,13 @@ export async function GET(request: Request) {
         filename,
         range,
       });
+    }
+
+    if (!isR2Configured()) {
+      return NextResponse.json(
+        { message: "Preview media is not available in local storage." },
+        { status: 404 },
+      );
     }
 
     const object = await mediaStorage.getObject({

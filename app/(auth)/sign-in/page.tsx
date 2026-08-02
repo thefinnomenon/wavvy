@@ -6,6 +6,7 @@ import { safeCallbackURL } from "@/lib/auth/redirect";
 import {
   isGoogleAuthConfigured,
   isMagicLinkConfigured,
+  usesDevelopmentMagicLinkFallback,
 } from "@/lib/env/server";
 import { getCurrentUser } from "@/server/services/auth-session";
 
@@ -24,6 +25,7 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
   const user = await getCurrentUser();
   const googleEnabled = isGoogleAuthConfigured();
   const magicLinkEnabled = isMagicLinkConfigured();
+  const developmentMagicLinkEnabled = usesDevelopmentMagicLinkFallback();
 
   if (user) {
     redirect(callbackURL);
@@ -39,7 +41,11 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
             Sign in to create.
           </h1>
           <p className="mt-3 leading-7 text-[#635c54]">
-            {signInDescription({ googleEnabled, magicLinkEnabled })}
+            {signInDescription({
+              googleEnabled,
+              magicLinkEnabled,
+              developmentMagicLinkEnabled,
+            })}
           </p>
         </header>
         {params.error ? (
@@ -53,6 +59,7 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
         <SignInPanel
           googleEnabled={googleEnabled}
           magicLinkEnabled={magicLinkEnabled}
+          developmentMagicLinkEnabled={developmentMagicLinkEnabled}
           callbackURL={callbackURL}
         />
       </main>
@@ -63,7 +70,14 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
 function signInDescription(input: {
   googleEnabled: boolean;
   magicLinkEnabled: boolean;
+  developmentMagicLinkEnabled: boolean;
 }) {
+  if (input.developmentMagicLinkEnabled) {
+    return input.googleEnabled
+      ? "Continue with Google or use a local one-time sign-in link."
+      : "Use a local one-time link to sign in during development.";
+  }
+
   if (input.googleEnabled && input.magicLinkEnabled) {
     return "Continue with Google or use a one-time link sent to your email.";
   }

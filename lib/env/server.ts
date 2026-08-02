@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+import {
+  allowsRemoteMediaStorage,
+  assertNonProductionDatabaseIsLocal,
+} from "@/lib/env/runtime-isolation";
+
 const emptyToUndefined = (value: unknown) => (value === "" ? undefined : value);
 
 const optionalString = z.preprocess(emptyToUndefined, z.string().optional());
@@ -46,6 +51,11 @@ export type ServerEnv = z.infer<typeof serverEnvSchema>;
 
 export const serverEnv = serverEnvSchema.parse(process.env);
 
+assertNonProductionDatabaseIsLocal({
+  databaseUrl: serverEnv.DATABASE_URL,
+  nodeEnv: process.env.NODE_ENV,
+});
+
 export function getAppUrl() {
   return (
     serverEnv.NEXT_PUBLIC_APP_URL ??
@@ -60,6 +70,7 @@ export function isDatabaseConfigured() {
 
 export function isR2Configured() {
   return Boolean(
+    allowsRemoteMediaStorage() &&
     serverEnv.R2_ACCESS_KEY_ID &&
     serverEnv.R2_SECRET_ACCESS_KEY &&
     serverEnv.R2_BUCKET_NAME &&
@@ -75,6 +86,13 @@ export function isMagicLinkConfigured() {
   return (
     process.env.NODE_ENV !== "production" ||
     Boolean(serverEnv.RESEND_API_KEY && serverEnv.EMAIL_FROM)
+  );
+}
+
+export function usesDevelopmentMagicLinkFallback() {
+  return (
+    process.env.NODE_ENV !== "production" &&
+    (!serverEnv.RESEND_API_KEY || !serverEnv.EMAIL_FROM)
   );
 }
 

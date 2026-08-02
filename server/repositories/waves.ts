@@ -7,8 +7,15 @@ import {
   wavvDetailCacheTag,
 } from "@/lib/cache/wavvs";
 import { prisma } from "@/lib/db/prisma";
+import { databaseCacheNamespace } from "@/lib/env/runtime-isolation";
+import { serverEnv } from "@/lib/env/server";
 import { publicTagNames } from "@/lib/tag-provenance";
 import type { WavvSearchResult } from "@/lib/waves/types";
+
+const WAVV_CACHE_NAMESPACE = databaseCacheNamespace({
+  databaseUrl: serverEnv.DATABASE_URL,
+  nodeEnv: process.env.NODE_ENV,
+});
 
 const getCachedHomepageWavvs = unstable_cache(
   async (): Promise<WavvSearchResult> => {
@@ -62,7 +69,7 @@ const getCachedHomepageWavvs = unstable_cache(
       source: "database",
     };
   },
-  ["homepage-popular-wavvs-v1"],
+  ["homepage-popular-wavvs-v2", WAVV_CACHE_NAMESPACE],
   {
     revalidate: 60 * 60 * 24,
     tags: [HOMEPAGE_WAVVS_CACHE_TAG],
@@ -127,7 +134,11 @@ async function findWavvBySlug(slug: string) {
 }
 
 export const getWavvBySlug = cache(async (slug: string) =>
-  unstable_cache(() => findWavvBySlug(slug), ["wavv-detail", slug], {
-    tags: [wavvDetailCacheTag(slug)],
-  })(),
+  unstable_cache(
+    () => findWavvBySlug(slug),
+    ["wavv-detail", WAVV_CACHE_NAMESPACE, slug],
+    {
+      tags: [wavvDetailCacheTag(slug)],
+    },
+  )(),
 );

@@ -1,3 +1,8 @@
+import {
+  MAX_COVER_CROP_SIZE_RATIO,
+  MIN_COVER_CROP_SIZE_RATIO,
+} from "@/lib/media/thumbnail-crop";
+
 export const MAX_TRIM_SECONDS = 10;
 export const MIN_TRIM_SECONDS = 1;
 const TRIM_VALIDATION_EPSILON_SECONDS = 0.001;
@@ -56,8 +61,13 @@ export function validateThumbnailSecond(input: {
 export function validateThumbnailCrop(input: {
   coverCropX?: number;
   coverCropY?: number;
+  coverCropSize?: number;
 }) {
-  if (input.coverCropX === undefined && input.coverCropY === undefined) {
+  if (
+    input.coverCropX === undefined &&
+    input.coverCropY === undefined &&
+    input.coverCropSize === undefined
+  ) {
     return null;
   }
 
@@ -67,6 +77,15 @@ export function validateThumbnailCrop(input: {
 
   if (!isNormalizedCropCoordinate(input.coverCropY)) {
     return "Cover crop Y must be between 0 and 1.";
+  }
+
+  if (
+    input.coverCropSize !== undefined &&
+    (!Number.isFinite(input.coverCropSize) ||
+      input.coverCropSize < MIN_COVER_CROP_SIZE_RATIO ||
+      input.coverCropSize > MAX_COVER_CROP_SIZE_RATIO)
+  ) {
+    return `Cover crop size must be between ${MIN_COVER_CROP_SIZE_RATIO} and ${MAX_COVER_CROP_SIZE_RATIO}.`;
   }
 
   return null;

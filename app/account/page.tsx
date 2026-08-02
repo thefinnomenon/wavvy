@@ -1,23 +1,32 @@
 import { redirect } from "next/navigation";
 
+import { AccountWavvs } from "@/components/account/account-wavvs";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { SiteHeader } from "@/components/layout/site-header";
 import { signInHref } from "@/lib/auth/redirect";
+import { getAccountWavvs } from "@/server/services/account-wavvs";
 import { getCurrentUser } from "@/server/services/auth-session";
 
 export const dynamic = "force-dynamic";
 
-export default async function AccountPage() {
+type AccountPageProps = {
+  searchParams: Promise<{ cursor?: string }>;
+};
+
+export default async function AccountPage({ searchParams }: AccountPageProps) {
   const user = await getCurrentUser();
 
   if (!user) {
     redirect(signInHref("/account"));
   }
 
+  const { cursor } = await searchParams;
+  const wavvPage = await getAccountWavvs(user.id, cursor);
+
   return (
     <>
       <SiteHeader />
-      <main className="mx-auto grid w-full max-w-4xl gap-6 px-4 pb-12 sm:px-6">
+      <main className="mx-auto grid w-full max-w-4xl gap-8 px-4 pb-12 sm:px-6">
         <h1 className="text-4xl font-black tracking-normal text-[#2f2c28]">
           Account
         </h1>
@@ -37,6 +46,11 @@ export default async function AccountPage() {
             <SignOutButton />
           </div>
         </section>
+        <AccountWavvs
+          wavvs={wavvPage.wavvs}
+          nextCursor={wavvPage.nextCursor}
+          isLaterPage={wavvPage.hasPreviousPage}
+        />
       </main>
     </>
   );

@@ -8,7 +8,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import path from "node:path";
-import type { AliasSource, Prisma, Submission } from "@prisma/client";
+import type { Prisma, Submission } from "@prisma/client";
 
 import {
   inferMajorAudioTags,
@@ -28,8 +28,12 @@ import {
 import { requirePrisma } from "@/lib/db/prisma";
 import { isR2Configured } from "@/lib/env/server";
 import { localDataDir } from "@/lib/local-data-dir";
-import { normalizeSearch } from "@/lib/normalize-search";
+import {
+  LEGACY_COVER_CROP_SIZE_RATIO,
+  thumbnailCropRect,
+} from "@/lib/media/thumbnail-crop";
 import { mediaStorage } from "@/lib/storage/media-storage";
+import { replaceWavvTags } from "@/server/services/wavv-tags";
 import { processingSourceKey } from "@/lib/storage/r2-keys";
 import { slugify } from "@/lib/validation/slug";
 import { downloadSourceMedia } from "@/server/importers/media-downloader";
@@ -120,65 +124,36 @@ export async function processSubmission(submissionId: string) {
   }
 
   console.log(`Processing submission ${submission.id}`);
-  await prisma.submission.update({
-    where: { id: submission.id },
+  const context = await createWorkerContext(submission);
+  const job = await ensureSubmissionProcessingJob(submission);
+  const claimed = await prisma.processingJob.updateMany({
+    where: {
+      id: job.id,
+      status: "QUEUED",
+    },
     data: {
-      status: "PROCESSING",
-      errorCode: null,
+      status: "RUNNING",
+      attemptCount: {
+        increment: 1,
+      },
+      startedAt: new Date(),
       errorMessage: null,
     },
   });
 
-  const context = await createWorkerContext(submission);
-  const job = await ensureSubmissionProcessingJob(submission);
+  if (claimed.count !== 1) {
+    console.log(
+      `Submission ${submission.id} is already being handled by another worker.`,
+    );
+    return;
+  }
 
   try {
-    await prisma.processingJob.update({
-      where: { id: job.id },
-      data: {
-        status: "RUNNING",
-        attemptCount: {
-          increment: 1,
-        },
-        startedAt: new Date(),
-        errorMessage: null,
-        output: initialJobOutput(),
-      },
-    });
-
     for (const stage of implementedProcessingSteps) {
-      await runStage(context, stage, job.id);
+      await runStage(context, stage);
     }
 
-    const wavv = await upsertReviewWavv(context);
-    await prisma.submission.update({
-      where: { id: submission.id },
-      data: {
-        status: "PUBLISHED",
-        inspectionResult: {
-          ...jsonObject(submission.inspectionResult),
-          processedAt: new Date().toISOString(),
-          sourceObjectKey: context.sourceObjectKey,
-          outputs: context.outputs,
-          wavvId: wavv.id,
-        },
-      },
-    });
-    const finalOutput = await readJobOutput(job.id);
-    await prisma.processingJob.update({
-      where: { id: job.id },
-      data: {
-        status: "SUCCEEDED",
-        completedAt: new Date(),
-        wavvId: wavv.id,
-        output: {
-          ...finalOutput,
-          completedAt: new Date().toISOString(),
-          wavvId: wavv.id,
-          outputs: context.outputs,
-        },
-      },
-    });
+    const wavv = await completeSubmission(context, job.id);
     console.log(
       `Submission ${submission.id} was published as Wavv ${wavv.slug}.`,
     );
@@ -186,33 +161,22 @@ export async function processSubmission(submissionId: string) {
     const message =
       error instanceof Error ? error.message : "Submission processing failed.";
 
-    await prisma.submission.update({
-      where: { id: submission.id },
-      data: {
-        status: "PROCESSING_FAILED",
-        errorCode: "WORKER_FAILED",
-        errorMessage: message,
-      },
-    });
-    await failRunningJob(submission.id, message);
+    await failSubmissionProcessing(submission.id, job.id, message);
     throw error;
   }
 }
 
-async function runStage(
-  context: WorkerContext,
-  type: ProcessingStepType,
-  jobId: string,
-) {
-  console.log(`Running ${type}`);
-  await updateJobStep(jobId, type, "RUNNING");
+async function runStage(context: WorkerContext, type: ProcessingStepType) {
+  console.log(`Running ${type} for submission ${context.submission.id}`);
 
   try {
-    const output = await runStageOperation(context, type);
-    await updateJobStep(jobId, type, "SUCCEEDED", output);
+    await runStageOperation(context, type);
+    console.log(`Completed ${type} for submission ${context.submission.id}`);
   } catch (error) {
     const message = error instanceof Error ? error.message : `${type} failed.`;
-    await updateJobStep(jobId, type, "FAILED", { errorMessage: message });
+    console.error(
+      `Failed ${type} for submission ${context.submission.id}: ${message}`,
+    );
     throw error;
   }
 }
@@ -392,12 +356,6 @@ async function acquireSource(context: WorkerContext) {
 
     context.sourceObjectKey = downloaded.objectKey;
     context.sourcePath = downloaded.absolutePath;
-    await requirePrisma().submission.update({
-      where: { id: context.submission.id },
-      data: {
-        originalObjectKey: downloaded.objectKey,
-      },
-    });
     return;
   }
 
@@ -539,24 +497,16 @@ async function generateThumbnail(context: WorkerContext) {
   const crop = jsonObject(inspection.thumbnailCrop);
   const cropX = typeof crop.x === "number" ? crop.x : 0.5;
   const cropY = typeof crop.y === "number" ? crop.y : 0.5;
+  const cropSize = typeof crop.size === "number" ? crop.size : undefined;
   const dimensions = await getVideoDimensions(context.sourcePath);
-  const sourceSize = Math.floor(
-    Math.min(dimensions.width, dimensions.height, dimensions.width * 0.42),
-  );
-  const sourceX = Math.floor(
-    clampNumber(
-      cropX * dimensions.width - sourceSize / 2,
-      0,
-      dimensions.width - sourceSize,
-    ),
-  );
-  const sourceY = Math.floor(
-    clampNumber(
-      cropY * dimensions.height - sourceSize / 2,
-      0,
-      dimensions.height - sourceSize,
-    ),
-  );
+  const cropRect = thumbnailCropRect({
+    dimensions,
+    cropX,
+    cropY,
+    sizeRatio: cropSize,
+    fallbackSizeRatio: LEGACY_COVER_CROP_SIZE_RATIO,
+    sizeBasis: cropSize === undefined ? "source-width" : "max-square",
+  });
 
   await ffmpeg([
     "-y",
@@ -565,7 +515,7 @@ async function generateThumbnail(context: WorkerContext) {
     "-i",
     context.sourcePath,
     "-vf",
-    `crop=${sourceSize}:${sourceSize}:${sourceX}:${sourceY},scale=720:720`,
+    `crop=${cropRect.size}:${cropRect.size}:${cropRect.x}:${cropRect.y},scale=720:720`,
     "-frames:v",
     "1",
     "-q:v",
@@ -598,12 +548,7 @@ async function storeOutput(input: {
     return key;
   }
 
-  const outputDir = path.join(
-    process.cwd(),
-    ".local",
-    "processed",
-    input.submissionId,
-  );
+  const outputDir = localDataDir("processed", input.submissionId);
   const outputPath = path.join(outputDir, input.filename);
 
   await mkdir(outputDir, { recursive: true });
@@ -612,7 +557,7 @@ async function storeOutput(input: {
   return `local/processed/${input.submissionId}/${input.filename}`;
 }
 
-async function upsertReviewWavv(context: WorkerContext) {
+async function completeSubmission(context: WorkerContext, jobId: string) {
   const prisma = requirePrisma();
   const audioKey = context.outputs.audioKey;
 
@@ -631,15 +576,6 @@ async function upsertReviewWavv(context: WorkerContext) {
     "Untitled Wavv";
   const description = context.submission.submittedDescription?.trim() || null;
   const language = context.submission.submittedLanguage?.trim() || "und";
-  const category = await prisma.category.upsert({
-    where: { slug: "uncategorized" },
-    update: {},
-    create: {
-      slug: "uncategorized",
-      name: "Uncategorized",
-      description: "Wavvs awaiting categorization.",
-    },
-  });
   const durationSeconds = getTrimmedDurationSeconds(context.submission);
   const baseSlug = slugify(title) || "wavv";
   const existing = await prisma.wavv.findUnique({
@@ -649,6 +585,15 @@ async function upsertReviewWavv(context: WorkerContext) {
   const slug = existing?.slug ?? (await uniqueWavvSlug(baseSlug));
 
   return prisma.$transaction(async (transaction) => {
+    const category = await transaction.category.upsert({
+      where: { slug: "uncategorized" },
+      update: {},
+      create: {
+        slug: "uncategorized",
+        name: "Uncategorized",
+        description: "Wavvs awaiting categorization.",
+      },
+    });
     const wavv = await transaction.wavv.upsert({
       where: { originalSubmissionId: context.submission.id },
       update: {
@@ -687,7 +632,7 @@ async function upsertReviewWavv(context: WorkerContext) {
       },
     });
 
-    await syncWavvTags(transaction, wavv.id, [
+    await replaceWavvTags(transaction, wavv.id, [
       {
         source: "USER",
         tags: context.submission.submittedTags,
@@ -708,69 +653,36 @@ async function upsertReviewWavv(context: WorkerContext) {
       await clearSemanticEnrichment(transaction, wavv.id);
     }
 
+    const completedAt = new Date();
+    await transaction.submission.update({
+      where: { id: context.submission.id },
+      data: {
+        status: "PUBLISHED",
+        inspectionResult: {
+          ...jsonObject(context.submission.inspectionResult),
+          processedAt: completedAt.toISOString(),
+          sourceObjectKey: context.sourceObjectKey,
+          outputs: context.outputs,
+          wavvId: wavv.id,
+        },
+      },
+    });
+    await transaction.processingJob.update({
+      where: { id: jobId },
+      data: {
+        status: "SUCCEEDED",
+        completedAt,
+        wavvId: wavv.id,
+        output: {
+          completedAt: completedAt.toISOString(),
+          wavvId: wavv.id,
+          outputs: context.outputs,
+        },
+      },
+    });
+
     return wavv;
   });
-}
-
-async function syncWavvTags(
-  transaction: Prisma.TransactionClient,
-  wavvId: string,
-  groups: Array<{
-    source: AliasSource;
-    tags: string[];
-  }>,
-) {
-  await transaction.wavvTag.deleteMany({
-    where: {
-      wavvId,
-      source: {
-        in: ["USER", "AI"],
-      },
-    },
-  });
-
-  for (const group of groups) {
-    for (const tag of new Set(group.tags)) {
-      const name = tag.trim().toLowerCase();
-
-      if (!name) {
-        continue;
-      }
-
-      const normalizedName = normalizeSearch(name);
-      const slug = normalizedName.replace(/\s+/g, "-");
-
-      if (!slug) {
-        continue;
-      }
-
-      const tagRecord = await transaction.tag.upsert({
-        where: { slug },
-        update: {},
-        create: {
-          slug,
-          name,
-          normalizedName,
-        },
-      });
-
-      await transaction.wavvTag.upsert({
-        where: {
-          wavvId_tagId_source: {
-            wavvId,
-            tagId: tagRecord.id,
-            source: group.source,
-          },
-        },
-        update: {},
-        create: {
-          wavvId,
-          tagId: tagRecord.id,
-          source: group.source,
-        },
-      });
-    }
-  }
 }
 
 function getTrimmedDurationSeconds(submission: Submission) {
@@ -818,7 +730,6 @@ async function ensureSubmissionProcessingJob(submission: Submission) {
     },
     select: {
       id: true,
-      output: true,
     },
   });
 
@@ -834,62 +745,9 @@ async function ensureSubmissionProcessingJob(submission: Submission) {
       input: {
         submissionId: submission.id,
       },
-      output: initialJobOutput(),
     },
     select: {
       id: true,
-      output: true,
-    },
-  });
-}
-
-function initialJobOutput(): Prisma.InputJsonObject {
-  return {
-    steps: Object.fromEntries(
-      implementedProcessingSteps.map((stage) => [
-        stage,
-        {
-          status: "QUEUED",
-        },
-      ]),
-    ),
-  };
-}
-
-async function readJobOutput(jobId: string) {
-  const job = await requirePrisma().processingJob.findUnique({
-    where: { id: jobId },
-    select: { output: true },
-  });
-
-  return jsonObject(job?.output ?? null);
-}
-
-async function updateJobStep(
-  jobId: string,
-  type: ProcessingStepType,
-  status: "RUNNING" | "SUCCEEDED" | "FAILED",
-  output?: Prisma.InputJsonValue,
-) {
-  const current = await readJobOutput(jobId);
-  const steps = jsonObject(current.steps as Prisma.JsonValue);
-  const previous = jsonObject(steps[type] as Prisma.JsonValue);
-
-  await requirePrisma().processingJob.update({
-    where: { id: jobId },
-    data: {
-      output: {
-        ...current,
-        steps: {
-          ...steps,
-          [type]: {
-            ...previous,
-            status,
-            updatedAt: new Date().toISOString(),
-            ...(output === undefined ? {} : { output }),
-          },
-        },
-      },
     },
   });
 }
@@ -918,19 +776,31 @@ async function findNextSubmissionId() {
   return job?.submissionId ?? null;
 }
 
-async function failRunningJob(submissionId: string, message: string) {
-  await requirePrisma().processingJob.updateMany({
-    where: {
-      submissionId,
-      type: processingJobType,
-      status: "RUNNING",
-    },
-    data: {
-      status: "FAILED",
-      completedAt: new Date(),
-      errorMessage: message,
-    },
-  });
+async function failSubmissionProcessing(
+  submissionId: string,
+  jobId: string,
+  message: string,
+) {
+  const prisma = requirePrisma();
+  const completedAt = new Date();
+  await prisma.$transaction([
+    prisma.submission.update({
+      where: { id: submissionId },
+      data: {
+        status: "PROCESSING_FAILED",
+        errorCode: "WORKER_FAILED",
+        errorMessage: message,
+      },
+    }),
+    prisma.processingJob.update({
+      where: { id: jobId },
+      data: {
+        status: "FAILED",
+        completedAt,
+        errorMessage: message,
+      },
+    }),
+  ]);
 }
 
 async function ffprobe(filePath: string) {
@@ -1096,14 +966,6 @@ function jsonObject(value: unknown): Prisma.JsonObject {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Prisma.JsonObject)
     : {};
-}
-
-function clampNumber(value: number, min: number, max: number) {
-  if (!Number.isFinite(value)) {
-    return min;
-  }
-
-  return Math.min(Math.max(value, min), max);
 }
 
 function sleep(ms: number) {

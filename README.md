@@ -35,7 +35,11 @@ demo Wavvs and local fixture media at `public/media/demo-reaction.mp3` and
 `public/media/demo-reaction.mp4`.
 
 Local development uses the Homebrew Postgres service on `localhost:5432` with
-the connection string already present in `.env.example`.
+the connection string already present in `.env.example`. Non-production
+runtimes refuse remote database hosts and never enable R2, even if remote
+credentials are present in another env file. Uploads and acquired previews are
+stored under `.local`, and processed outputs are stored under
+`.local/processed`.
 
 Provider URL previews are acquired from the Next app before submission. Configure
 `VIDEO_DOWNLOAD_API_KEY` or `SAVENOW_API_KEY` for Video Download API / SaveNow
@@ -110,9 +114,10 @@ npm run worker:next
 npm run worker:loop
 ```
 
-It loads `.env`, uses local Postgres, reads local source files from `.local`, and
-writes processed outputs to `.local/processed` when R2 is not configured. When R2
-is configured, processed outputs are uploaded to R2 under `processing/{id}/`.
+It loads development env files using the same precedence as the app, uses local
+Postgres, reads local source files from `.local`, and writes processed outputs
+to `.local/processed`. R2 is enabled only when the worker runs with
+`NODE_ENV=production`.
 
 You can also run the same worker in Docker:
 
@@ -275,7 +280,8 @@ Configured capabilities:
 - Session lookup for protected create and account routes
 - User roles: `USER`, `REVIEWER`, `ADMIN`
 
-Without `RESEND_API_KEY`, magic links are logged in development.
+Without `RESEND_API_KEY`, development magic links are logged and shown directly
+on the local sign-in page.
 
 ## Running checks
 

@@ -12,11 +12,24 @@ async function main() {
 }
 
 function loadDotEnv() {
-  if (!existsSync(".env")) {
+  const environment = process.env.NODE_ENV ?? "development";
+  const envFiles = [
+    ...(environment === "production" ? [] : [`.env.${environment}.local`]),
+    ".env.local",
+    ".env",
+  ];
+
+  for (const envFile of envFiles) {
+    loadEnvFile(envFile);
+  }
+}
+
+function loadEnvFile(envFile: string) {
+  if (!existsSync(envFile)) {
     return;
   }
 
-  const contents = readFileSync(".env", "utf8");
+  const contents = readFileSync(envFile, "utf8");
 
   for (const line of contents.split("\n")) {
     const trimmed = line.trim();

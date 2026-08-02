@@ -1,10 +1,7 @@
 import type { Prisma, PrismaClient, Submission } from "@prisma/client";
 
 import { triggerSubmissionCloudRunJob } from "@/server/jobs/cloud-run-trigger";
-import {
-  processingJobType,
-  processingPipelineSteps,
-} from "@/server/jobs/pipeline";
+import { processingJobType } from "@/server/jobs/pipeline";
 
 export type QueueSubmissionPipelineInput = {
   prisma: PrismaClient;
@@ -24,6 +21,7 @@ export type QueueSubmissionPipelineInput = {
     crop?: {
       x: number;
       y: number;
+      size: number;
     };
   };
   metadata: {
@@ -68,19 +66,12 @@ export async function queueSubmissionProcessingPipeline({
     return 1;
   }
 
-  const job = await prisma.processingJob.create({
+  await prisma.processingJob.create({
     data: {
       type: processingJobType,
       status: "QUEUED",
       submissionId: submission.id,
-      input: {
-        ...input,
-        steps: processingPipelineSteps.map((stage) => ({
-          type: stage.type,
-          label: stage.label,
-          status: "QUEUED",
-        })),
-      },
+      input,
     },
   });
 
@@ -90,30 +81,19 @@ export async function queueSubmissionProcessingPipeline({
     });
 
     if (trigger.triggered) {
-      await prisma.processingJob.update({
-        where: { id: job.id },
-        data: {
-          output: {
-            cloudRunTriggeredAt: new Date().toISOString(),
-            cloudRunOperationName: trigger.operationName,
-          },
-        },
-      });
+      console.info(
+        `Triggered Cloud Run processing for submission ${submission.id}${
+          trigger.operationName ? ` (${trigger.operationName})` : ""
+        }.`,
+      );
     }
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Cloud Run trigger failed.";
 
-    await prisma.processingJob.update({
-      where: { id: job.id },
-      data: {
-        errorMessage: message,
-        output: {
-          cloudRunTriggerFailedAt: new Date().toISOString(),
-          cloudRunTriggerError: message,
-        },
-      },
-    });
+    console.error(
+      `Failed to trigger Cloud Run processing for submission ${submission.id}: ${message}`,
+    );
 
     throw error;
   }

@@ -9,6 +9,7 @@ export const dynamic = "force-dynamic";
 
 type CreatePageProps = {
   searchParams: Promise<{
+    submission?: string | string[];
     url?: string | string[];
   }>;
 };
@@ -18,14 +19,20 @@ export default async function CreateWavvPage({
 }: CreatePageProps) {
   const params = await searchParams;
   const rawImportURL = Array.isArray(params.url) ? params.url[0] : params.url;
+  const rawSubmissionId = Array.isArray(params.submission)
+    ? params.submission[0]
+    : params.submission;
   const importURL = rawImportURL?.trim().slice(0, 4096) ?? "";
+  const submissionId = normalizeSubmissionId(rawSubmissionId);
   const importError =
     importURL && !isHttpURL(importURL)
       ? "The import URL must be a complete http or https link."
       : null;
-  const returnTo = importURL
-    ? `/create?${new URLSearchParams({ url: importURL }).toString()}`
-    : "/create";
+  const returnTo = submissionId
+    ? `/create?${new URLSearchParams({ submission: submissionId }).toString()}`
+    : importURL
+      ? `/create?${new URLSearchParams({ url: importURL }).toString()}`
+      : "/create";
   const user = await getCurrentUser();
 
   if (!user) {
@@ -56,10 +63,18 @@ export default async function CreateWavvPage({
             {importError}
           </p>
         ) : null}
-        <InternalUploadForm initialSourceUrl={importURL} />
+        <InternalUploadForm
+          initialSourceUrl={importURL}
+          initialSubmissionId={submissionId}
+        />
       </main>
     </>
   );
+}
+
+function normalizeSubmissionId(value?: string) {
+  const submissionId = value?.trim() ?? "";
+  return /^[a-zA-Z0-9_-]{1,64}$/.test(submissionId) ? submissionId : "";
 }
 
 function isHttpURL(value: string) {

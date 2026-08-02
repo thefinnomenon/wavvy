@@ -3,18 +3,38 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { magicLink } from "better-auth/plugins";
 
 import { prisma } from "@/lib/db/prisma";
-import { getAppUrl, serverEnv } from "@/lib/env/server";
+import {
+  getAppUrl,
+  serverEnv,
+  usesDevelopmentMagicLinkFallback,
+} from "@/lib/env/server";
+import { rememberDevelopmentMagicLink } from "@/server/services/development-magic-link";
 
-async function sendMagicLink({ email, url }: { email: string; url: string }) {
-  if (!serverEnv.RESEND_API_KEY || !serverEnv.EMAIL_FROM) {
-    if (process.env.NODE_ENV === "production") {
-      throw new Error(
-        "RESEND_API_KEY and EMAIL_FROM are required to send production magic links.",
-      );
-    }
-
+async function sendMagicLink({
+  email,
+  url,
+  metadata,
+}: {
+  email: string;
+  url: string;
+  metadata?: Record<string, unknown>;
+}) {
+  if (usesDevelopmentMagicLinkFallback()) {
+    rememberDevelopmentMagicLink({
+      requestId:
+        typeof metadata?.developmentRequestId === "string"
+          ? metadata.developmentRequestId
+          : undefined,
+      url,
+    });
     console.info(`[wavvy:auth] Magic link for ${email}: ${url}`);
     return;
+  }
+
+  if (!serverEnv.RESEND_API_KEY || !serverEnv.EMAIL_FROM) {
+    throw new Error(
+      "RESEND_API_KEY and EMAIL_FROM are required to send magic links.",
+    );
   }
 
   const response = await fetch("https://api.resend.com/emails", {

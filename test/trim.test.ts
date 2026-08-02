@@ -84,7 +84,11 @@ describe("thumbnail crop validation", () => {
     expect(validateThumbnailCrop({})).toBeNull();
     expect(validateThumbnailCrop({ coverCropX: 0, coverCropY: 0 })).toBeNull();
     expect(
-      validateThumbnailCrop({ coverCropX: 0.5, coverCropY: 1 }),
+      validateThumbnailCrop({
+        coverCropX: 0.5,
+        coverCropY: 1,
+        coverCropSize: 0.8,
+      }),
     ).toBeNull();
   });
 
@@ -98,5 +102,12 @@ describe("thumbnail crop validation", () => {
     expect(
       validateThumbnailCrop({ coverCropX: 0.5, coverCropY: 1.1 }),
     ).toMatchInlineSnapshot(`"Cover crop Y must be between 0 and 1."`);
+    expect(
+      validateThumbnailCrop({
+        coverCropX: 0.5,
+        coverCropY: 0.5,
+        coverCropSize: 0.2,
+      }),
+    ).toMatchInlineSnapshot(`"Cover crop size must be between 0.25 and 1."`);
   });
 });

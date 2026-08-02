@@ -15,6 +15,11 @@ import {
   validateThumbnailSecond,
   validateTrimRange,
 } from "@/lib/media/trim";
+import {
+  DEFAULT_COVER_CROP_SIZE_RATIO,
+  MAX_COVER_CROP_SIZE_RATIO,
+  MIN_COVER_CROP_SIZE_RATIO,
+} from "@/lib/media/thumbnail-crop";
 import { queueSubmissionProcessingPipeline } from "@/server/jobs/submission-pipeline";
 import { getUploadActorForRequest } from "@/server/services/upload-access";
 
@@ -28,6 +33,11 @@ const createSourceSubmissionSchema = z.object({
   thumbnailSeconds: z.number().nonnegative().optional(),
   coverCropX: z.number().min(0).max(1).optional(),
   coverCropY: z.number().min(0).max(1).optional(),
+  coverCropSize: z
+    .number()
+    .min(MIN_COVER_CROP_SIZE_RATIO)
+    .max(MAX_COVER_CROP_SIZE_RATIO)
+    .optional(),
 });
 
 export async function POST(request: Request) {
@@ -99,6 +109,7 @@ export async function POST(request: Request) {
   const cropError = validateThumbnailCrop({
     coverCropX: parsed.data.coverCropX,
     coverCropY: parsed.data.coverCropY,
+    coverCropSize: parsed.data.coverCropSize,
   });
 
   if (cropError) {
@@ -219,7 +230,11 @@ function canSubmitProvider(provider: MediaProvider) {
   );
 }
 
-function thumbnailCrop(input: { coverCropX?: number; coverCropY?: number }) {
+function thumbnailCrop(input: {
+  coverCropX?: number;
+  coverCropY?: number;
+  coverCropSize?: number;
+}) {
   if (input.coverCropX === undefined || input.coverCropY === undefined) {
     return undefined;
   }
@@ -227,5 +242,6 @@ function thumbnailCrop(input: { coverCropX?: number; coverCropY?: number }) {
   return {
     x: input.coverCropX,
     y: input.coverCropY,
+    size: input.coverCropSize ?? DEFAULT_COVER_CROP_SIZE_RATIO,
   };
 }

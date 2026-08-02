@@ -7,6 +7,7 @@ import {
   validateThumbnailSecond,
   validateTrimRange,
 } from "@/lib/media/trim";
+import { DEFAULT_COVER_CROP_SIZE_RATIO } from "@/lib/media/thumbnail-crop";
 import { validateUpload } from "@/lib/validation/upload";
 import { queueSubmissionProcessingPipeline } from "@/server/jobs/submission-pipeline";
 import { getUploadActorForRequest } from "@/server/services/upload-access";
@@ -41,6 +42,7 @@ export async function POST(request: Request) {
   const thumbnailSeconds = readOptionalNumber(formData, "thumbnailSeconds");
   const coverCropX = readOptionalNumber(formData, "coverCropX");
   const coverCropY = readOptionalNumber(formData, "coverCropY");
+  const coverCropSize = readOptionalNumber(formData, "coverCropSize");
 
   if (!title) {
     return NextResponse.json(
@@ -78,14 +80,18 @@ export async function POST(request: Request) {
     return NextResponse.json({ message: thumbnailError }, { status: 400 });
   }
 
-  const cropError = validateThumbnailCrop({ coverCropX, coverCropY });
+  const cropError = validateThumbnailCrop({
+    coverCropX,
+    coverCropY,
+    coverCropSize,
+  });
 
   if (cropError) {
     return NextResponse.json({ message: cropError }, { status: 400 });
   }
 
   const prisma = requirePrisma();
-  const crop = thumbnailCrop({ coverCropX, coverCropY });
+  const crop = thumbnailCrop({ coverCropX, coverCropY, coverCropSize });
   const submission = await prisma.submission.create({
     data: {
       userId: user.id,
@@ -192,7 +198,11 @@ function parseTags(input: string) {
   }, []);
 }
 
-function thumbnailCrop(input: { coverCropX?: number; coverCropY?: number }) {
+function thumbnailCrop(input: {
+  coverCropX?: number;
+  coverCropY?: number;
+  coverCropSize?: number;
+}) {
   if (input.coverCropX === undefined || input.coverCropY === undefined) {
     return undefined;
   }
@@ -200,5 +210,6 @@ function thumbnailCrop(input: { coverCropX?: number; coverCropY?: number }) {
   return {
     x: input.coverCropX,
     y: input.coverCropY,
+    size: input.coverCropSize ?? DEFAULT_COVER_CROP_SIZE_RATIO,
   };
 }

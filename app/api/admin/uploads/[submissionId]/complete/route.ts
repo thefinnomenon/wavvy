@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 
 import { requirePrisma } from "@/lib/db/prisma";
+import { LEGACY_COVER_CROP_SIZE_RATIO } from "@/lib/media/thumbnail-crop";
 import { queueSubmissionProcessingPipeline } from "@/server/jobs/submission-pipeline";
 import { getUploadActorForRequest } from "@/server/services/upload-access";
 
@@ -83,6 +84,8 @@ export async function POST(request: Request, context: RouteContext) {
     typeof thumbnailCrop.x === "number" ? thumbnailCrop.x : undefined;
   const thumbnailCropY =
     typeof thumbnailCrop.y === "number" ? thumbnailCrop.y : undefined;
+  const thumbnailCropSize =
+    typeof thumbnailCrop.size === "number" ? thumbnailCrop.size : undefined;
   const existingJobCount = submission.jobs.length;
   const jobCount =
     existingJobCount > 0
@@ -107,6 +110,7 @@ export async function POST(request: Request, context: RouteContext) {
                 : {
                     x: thumbnailCropX,
                     y: thumbnailCropY,
+                    size: thumbnailCropSize ?? LEGACY_COVER_CROP_SIZE_RATIO,
                   },
           },
           metadata: {
