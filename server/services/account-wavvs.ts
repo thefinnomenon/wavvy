@@ -23,6 +23,8 @@ export type AccountWavv = {
   status: WavvStatus;
   tags: string[];
   imageUrl?: string;
+  audioUrl: string;
+  videoUrl?: string;
 };
 
 export type AccountWavvPage = {
@@ -61,6 +63,8 @@ export async function getAccountWavvs(
       title: true,
       status: true,
       imageKey: true,
+      audioKey: true,
+      videoKey: true,
       tags: {
         where: { source: "USER" },
         select: {
@@ -82,6 +86,8 @@ export async function getAccountWavvs(
       status: wavv.status,
       tags: wavv.tags.map(({ tag }) => tag.name),
       imageUrl: wavv.imageKey ? `/media/${wavv.imageKey}` : undefined,
+      audioUrl: `/media/${wavv.audioKey}`,
+      videoUrl: wavv.videoKey ? `/media/${wavv.videoKey}` : undefined,
     })),
     nextCursor: hasMore ? (pageRows.at(-1)?.id ?? null) : null,
     hasPreviousPage: Boolean(cursor),

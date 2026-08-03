@@ -19,8 +19,8 @@ export function WavvGrid({ waves }: WavvGridProps) {
 
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {waves.map((wave) => (
-        <WavvCard key={wave.id} wave={wave} />
+      {waves.map((wave, index) => (
+        <WavvCard key={wave.id} wave={wave} eagerImage={index === 0} />
       ))}
     </div>
   );

@@ -1,6 +1,8 @@
+import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 
 import manifest from "@/app/manifest";
+import { metadata } from "@/app/layout";
 
 describe("web app manifest", () => {
   it("launches Wavvy as a standalone Home Screen app", () => {
@@ -31,5 +33,18 @@ describe("web app manifest", () => {
         }),
       ]),
     );
+  });
+
+  it("provides a Wavvy browser icon through the Next.js icon convention", async () => {
+    const icon = await readFile(
+      new URL("../app/icon.svg", import.meta.url),
+      "utf8",
+    );
+
+    expect(icon).toContain('fill="#ec4b36"');
+    expect(icon).toContain('stroke="#fff"');
+    expect(metadata.icons).toMatchObject({
+      icon: [{ url: "/icon.svg", type: "image/svg+xml", sizes: "any" }],
+    });
   });
 });

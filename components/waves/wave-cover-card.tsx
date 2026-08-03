@@ -14,9 +14,17 @@ type WavvCoverCardProps = {
   wave: WavvCardData;
   href?: string;
   className?: string;
+  imageSizes?: string;
+  eagerImage?: boolean;
 };
 
-export function WavvCoverCard({ wave, href, className }: WavvCoverCardProps) {
+export function WavvCoverCard({
+  wave,
+  href,
+  className,
+  imageSizes = "(max-width: 639px) calc(100vw - 2rem), (max-width: 1023px) calc(50vw - 2rem), 373px",
+  eagerImage = false,
+}: WavvCoverCardProps) {
   const media = useShareableMedia({
     audioUrl: wave.audioUrl,
     videoUrl: wave.videoUrl,
@@ -29,7 +37,12 @@ export function WavvCoverCard({ wave, href, className }: WavvCoverCardProps) {
         className,
       )}
     >
-      <WavvArt title={wave.title} imageUrl={wave.imageUrl} />
+      <WavvArt
+        title={wave.title}
+        imageUrl={wave.imageUrl}
+        sizes={imageSizes}
+        loading={eagerImage ? "eager" : "lazy"}
+      />
 
       {href ? (
         <Link

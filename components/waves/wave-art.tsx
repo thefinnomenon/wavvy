@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { AudioLines } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -6,21 +7,29 @@ type WavvArtProps = {
   title: string;
   imageUrl?: string;
   className?: string;
+  sizes?: string;
+  loading?: "eager" | "lazy";
 };
 
-export function WavvArt({ title, imageUrl, className }: WavvArtProps) {
+export function WavvArt({
+  title,
+  imageUrl,
+  className,
+  sizes = "100vw",
+  loading = "lazy",
+}: WavvArtProps) {
   if (imageUrl) {
     return (
-      <div
-        aria-label={`Artwork for ${title}`}
-        role="img"
-        className={cn("h-full w-full object-cover", className)}
-        style={{
-          backgroundImage: `url(${imageUrl})`,
-          backgroundPosition: "center",
-          backgroundSize: "cover",
-        }}
-      />
+      <div className={cn("relative h-full w-full overflow-hidden", className)}>
+        <Image
+          src={imageUrl}
+          alt={`Artwork for ${title}`}
+          fill
+          sizes={sizes}
+          loading={loading}
+          className="object-cover"
+        />
+      </div>
     );
   }
 
@@ -31,6 +40,7 @@ export function WavvArt({ title, imageUrl, className }: WavvArtProps) {
         className,
       )}
       aria-label={`Placeholder artwork for ${title}`}
+      role="img"
     >
       <AudioLines size={42} strokeWidth={2.4} />
       <div className="flex h-10 items-end gap-1">

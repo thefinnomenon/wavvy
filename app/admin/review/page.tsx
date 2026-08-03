@@ -74,6 +74,7 @@ export default async function AdminReviewPage() {
                     imageUrl={
                       wave.imageKey ? `/media/${wave.imageKey}` : undefined
                     }
+                    sizes="160px"
                   />
                   <div className="absolute inset-0 flex items-center justify-center bg-black/5">
                     <AudioPreviewButton

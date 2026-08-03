@@ -2,14 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useState } from "react";
-import { Save, Trash2 } from "lucide-react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { Save, Trash2, TriangleAlert } from "lucide-react";
 
 import { removeAccountWavv, saveAccountWavv } from "@/app/account/actions";
 import type { AccountWavvActionState } from "@/app/account/actions";
-import { WavvArt } from "@/components/waves/wave-art";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   TagsInput,
@@ -18,6 +17,7 @@ import {
   TagsInputLabel,
   TagsInputList,
 } from "@/components/ui/tags-input";
+import { WavvCoverCard } from "@/components/waves/wave-cover-card";
 import { cn } from "@/lib/utils";
 import {
   MAX_WAVV_TAG_LENGTH,
@@ -58,8 +58,12 @@ export function AccountWavvs({
 
       {wavvs.length ? (
         <div className="grid gap-4">
-          {wavvs.map((wavv) => (
-            <AccountWavvEditor key={wavv.id} wavv={wavv} />
+          {wavvs.map((wavv, index) => (
+            <AccountWavvEditor
+              key={wavv.id}
+              wavv={wavv}
+              eagerImage={index === 0}
+            />
           ))}
         </div>
       ) : (
@@ -98,8 +102,17 @@ export function AccountWavvs({
   );
 }
 
-function AccountWavvEditor({ wavv }: { wavv: AccountWavv }) {
+function AccountWavvEditor({
+  wavv,
+  eagerImage,
+}: {
+  wavv: AccountWavv;
+  eagerImage: boolean;
+}) {
   const router = useRouter();
+  const saveFormId = `save-wavv-${wavv.id}`;
+  const deleteDialogRef = useRef<HTMLDialogElement | null>(null);
+  const deleteTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [title, setTitle] = useState(wavv.title);
   const [tags, setTags] = useState(wavv.tags);
   const [saveState, saveAction, isSaving] = useActionState(
@@ -117,28 +130,23 @@ function AccountWavvEditor({ wavv }: { wavv: AccountWavv }) {
     }
   }, [deleteState.status, router, saveState.status]);
 
-  const actionState = deleteState.status !== "idle" ? deleteState : saveState;
-
   return (
-    <article className="grid overflow-hidden rounded-[8px] border border-[#e2dbd0] bg-white md:grid-cols-[10rem_minmax(0,1fr)]">
-      <div className="aspect-square min-h-40 overflow-hidden bg-[#f7f3ec] md:aspect-auto">
-        <WavvArt title={title || wavv.title} imageUrl={wavv.imageUrl} />
-      </div>
-      <div className="grid min-w-0 gap-4 p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {wavv.status === "PUBLISHED" ? (
-            <Link
-              href={`/wavvs/${wavv.slug}`}
-              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-            >
-              View Wavv
-            </Link>
-          ) : (
-            <Badge>{formatStatus(wavv.status)}</Badge>
-          )}
-        </div>
+    <article className="grid gap-5 rounded-[8px] border border-[#e2dbd0] bg-white p-5 md:grid-cols-[11rem_minmax(0,1fr)] md:items-start">
+      <WavvCoverCard
+        wave={wavv}
+        className="w-44 justify-self-center md:justify-self-start"
+        imageSizes="176px"
+        eagerImage={eagerImage}
+      />
 
-        <form action={saveAction} className="grid gap-4">
+      <div className="grid min-w-0 gap-4">
+        {wavv.status !== "PUBLISHED" ? (
+          <div>
+            <Badge>{formatStatus(wavv.status)}</Badge>
+          </div>
+        ) : null}
+
+        <form id={saveFormId} action={saveAction} className="grid gap-4">
           <input type="hidden" name="wavvId" value={wavv.id} />
           <input type="hidden" name="tags" value={tags.join(",")} />
 
@@ -188,49 +196,103 @@ function AccountWavvEditor({ wavv }: { wavv: AccountWavv }) {
               </>
             )}
           </TagsInput>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <Button type="submit" disabled={isSaving || isDeleting}>
-              <Save aria-hidden="true" className="size-4" />
-              {isSaving ? "Saving..." : "Save changes"}
-            </Button>
-          </div>
         </form>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e2dbd0] pt-4">
           <p
-            role={actionState.status === "error" ? "alert" : "status"}
+            role={saveState.status === "error" ? "alert" : "status"}
             aria-live="polite"
             className={cn(
               "min-h-5 text-sm font-bold",
-              actionState.status === "error"
+              saveState.status === "error"
                 ? "text-red-700 dark:text-red-300"
                 : "text-[#0b765e] dark:text-[#70e0c4]",
             )}
           >
-            {actionState.message}
+            {saveState.message}
           </p>
-          <form
-            action={deleteAction}
-            onSubmit={(event) => {
-              if (!window.confirm("Delete this Wavv permanently?")) {
-                event.preventDefault();
-              }
-            }}
-          >
-            <input type="hidden" name="wavvId" value={wavv.id} />
+
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="submit"
+              form={saveFormId}
+              disabled={isSaving || isDeleting}
+            >
+              <Save aria-hidden="true" className="size-4" />
+              {isSaving ? "Saving..." : "Save changes"}
+            </Button>
+
+            <Button
+              ref={deleteTriggerRef}
+              type="button"
               variant="ghost"
               disabled={isSaving || isDeleting}
               className="text-red-700 hover:bg-red-50 hover:text-red-800 dark:text-red-300 dark:hover:bg-red-950/40"
+              onClick={() => deleteDialogRef.current?.showModal()}
             >
               <Trash2 aria-hidden="true" className="size-4" />
-              {isDeleting ? "Deleting..." : "Delete"}
+              Delete
             </Button>
-          </form>
+          </div>
         </div>
       </div>
+
+      <dialog
+        ref={deleteDialogRef}
+        aria-labelledby={`delete-wavv-title-${wavv.id}`}
+        aria-describedby={`delete-wavv-description-${wavv.id}`}
+        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-[12px] border border-[#e2dbd0] bg-white p-0 text-[#2f2c28] shadow-2xl backdrop:bg-black/45"
+        onClose={() => deleteTriggerRef.current?.focus()}
+      >
+        <form action={deleteAction} className="grid gap-5 p-6">
+          <input type="hidden" name="wavvId" value={wavv.id} />
+
+          <div className="flex items-start gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-700">
+              <TriangleAlert aria-hidden="true" className="size-5" />
+            </span>
+            <div>
+              <h2
+                id={`delete-wavv-title-${wavv.id}`}
+                className="text-xl font-black"
+              >
+                Delete this Wavv?
+              </h2>
+              <p
+                id={`delete-wavv-description-${wavv.id}`}
+                className="mt-1 text-sm font-semibold text-[#635c54]"
+              >
+                “{wavv.title}” and its media will be permanently deleted.
+              </p>
+            </div>
+          </div>
+
+          {deleteState.status === "error" ? (
+            <p role="alert" className="text-sm font-bold text-red-700">
+              {deleteState.message}
+            </p>
+          ) : null}
+
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isDeleting}
+              onClick={() => deleteDialogRef.current?.close()}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={isDeleting}
+              className="bg-red-700 text-white hover:bg-red-800"
+            >
+              <Trash2 aria-hidden="true" className="size-4" />
+              {isDeleting ? "Deleting..." : "Delete Wavv"}
+            </Button>
+          </div>
+        </form>
+      </dialog>
     </article>
   );
 }
