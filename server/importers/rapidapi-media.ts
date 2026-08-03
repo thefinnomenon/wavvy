@@ -86,7 +86,9 @@ export async function* resolveRapidApiMediaCandidates(input: {
       }
 
       const title = suggestedTitleFromPayload(payload, input.provider);
-      const tags = suggestedTagsFromPayload(payload);
+      // URL metadata tags are usually unrelated to the reusable sound.
+      // const tags = suggestedTagsFromPayload(payload);
+      const tags: string[] = [];
       const contentType = contentTypeForCandidate(candidate);
 
       hasCandidate = true;
@@ -307,7 +309,9 @@ async function resolveSaveNowYoutubeMedia(input: {
     mediaUrl,
     filename: filenameForMediaUrl(mediaUrl, input.provider, contentType),
     title: suggestedTitleFromPayload(payload, input.provider),
-    tags: suggestedTagsFromPayload(payload),
+    // URL metadata tags are usually unrelated to the reusable sound.
+    // tags: suggestedTagsFromPayload(payload),
+    tags: [],
     contentType,
     sizeBytes: candidate.sizeBytes,
     durationSeconds:
@@ -921,6 +925,7 @@ function suggestedTitleFromPayload(payload: unknown, provider: MediaProvider) {
     : undefined;
 }
 
+/*
 function suggestedTagsFromPayload(payload: unknown) {
   const explicitTagValues = findAllByKeys(payload, [
     "hashtags",
@@ -1022,6 +1027,7 @@ function normalizeSuggestedTag(value: string) {
     .replace(/^-+|-+$/g, "")
     .slice(0, 32);
 }
+*/
 
 function stripCaptionNoise(value: string) {
   return value

@@ -124,14 +124,14 @@ describe("source media downloader", () => {
       mediaUrl: "https://cdn.example.com/reel.mp4",
       filename: "reel.mp4",
       title: "Funny Reel",
-      tags: ["no", "laughing"],
+      tags: [],
       downloader: "rapidapi",
       endpoint: "/instagram/v3/media/post/details",
       host: "social-media-video-downloader.p.rapidapi.com",
     });
   });
 
-  it("uses Instagram caption metadata for the title and tags", async () => {
+  it("uses Instagram caption metadata for the title but ignores its tags", async () => {
     process.env.RAPIDAPI_KEY = "test-key";
 
     globalThis.fetch = vi.fn(async (input) => {
@@ -183,7 +183,7 @@ describe("source media downloader", () => {
       provider: "instagram",
       mediaUrl: "https://cdn.example.com/anthropic.mp4",
       title: "Anthropic has a fix",
-      tags: ["ai", "anthropic", "claude", "evals", "aiengineering"],
+      tags: [],
     });
   });
 
@@ -271,7 +271,7 @@ describe("source media downloader", () => {
       mediaUrl: "https://cdn.example.com/facebook-source.mp4",
       filename: "facebook-source.mp4",
       title: "Facebook clip",
-      tags: ["wow", "angry"],
+      tags: [],
       host: "social-media-video-downloader.p.rapidapi.com",
       endpoint: "/facebook/v3/post/details",
     });
@@ -296,7 +296,7 @@ describe("source media downloader", () => {
     expect(resolved).toMatchObject({
       provider: "tiktok",
       title: "first line says it all",
-      tags: ["reaction", "funny"],
+      tags: [],
     });
   });
 
