@@ -149,7 +149,19 @@ export async function processSubmission(submissionId: string) {
   }
 
   try {
-    for (const stage of implementedProcessingSteps) {
+    for (let index = 0; index < implementedProcessingSteps.length; index += 1) {
+      const stage = implementedProcessingSteps[index];
+      const nextStage = implementedProcessingSteps[index + 1];
+
+      if (stage === "ENCODE_AUDIO" && nextStage === "GENERATE_THUMBNAILS") {
+        await Promise.all([
+          runStage(context, stage),
+          runStage(context, nextStage),
+        ]);
+        index += 1;
+        continue;
+      }
+
       await runStage(context, stage);
     }
 

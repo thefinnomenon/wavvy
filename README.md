@@ -135,36 +135,51 @@ submission processing.
 Postgres setup needs a different container-visible connection string, set
 `DOCKER_DATABASE_URL` before running the Docker worker.
 
-## Cloud Run per-submission processing
+## Warm Cloud Run submission processing
 
-In production, Wavvy can trigger one Cloud Run Job execution per submission. The
-Next app still creates one `PROCESS_SUBMISSION` database job; when these
-variables are configured, it also executes the Cloud Run Job with
-`--submission-id=<id>` so the container processes exactly that submission:
+In production, Wavvy creates one `PROCESS_SUBMISSION` database job and enqueues
+an authenticated Cloud Task. The task invokes a private Cloud Run service that
+keeps one minimum instance warm and processes exactly that submission:
 
 - `CLOUD_RUN_PROCESSING_ENABLED` (optional locally; production enables by
   default)
 - `CLOUD_RUN_PROCESSING_PROJECT_ID`
 - `CLOUD_RUN_PROCESSING_REGION`
-- `CLOUD_RUN_PROCESSING_JOB_NAME`
+- `CLOUD_RUN_PROCESSING_SERVICE_URL`
+- `CLOUD_RUN_PROCESSING_QUEUE_NAME`
+- `CLOUD_RUN_PROCESSING_INVOKER_SERVICE_ACCOUNT`
 - `CLOUD_RUN_PROCESSING_TASK_TIMEOUT` (optional, for example `900s`)
 - `GOOGLE_CLOUD_SERVICE_ACCOUNT_JSON` when not running with Google Application
   Default Credentials
 
-Create or update the Cloud Run Job from the worker image:
+The production service is configured with request-based billing, one minimum
+instance, concurrency one, a 900-second request timeout, and private IAM-only
+access. Cloud Tasks signs each request with the configured invoker service
+account. The legacy `CLOUD_RUN_PROCESSING_JOB_NAME` path remains as a rollback
+fallback when the service variables are absent.
+
+Create or update the Cloud Run service from the worker image:
 
 ```bash
-gcloud run jobs create wavvy-process-submission \
+gcloud run deploy wavvy-process-submission-service \
   --image "$IMAGE_URL" \
   --region "$REGION" \
-  --set-env-vars DATABASE_URL="$DATABASE_URL" \
+  --concurrency 1 \
+  --min 1 \
+  --max 2 \
+  --timeout 900 \
+  --no-allow-unauthenticated \
   --set-env-vars R2_BUCKET_NAME="$R2_BUCKET_NAME" \
   --set-env-vars R2_ENDPOINT="$R2_ENDPOINT" \
-  --set-env-vars R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
-  --set-secrets R2_SECRET_ACCESS_KEY=R2_SECRET_ACCESS_KEY:latest \
+  --set-secrets DATABASE_URL=wavvy-database-url:latest \
+  --set-secrets R2_ACCESS_KEY_ID=wavvy-r2-access-key-id:latest \
+  --set-secrets R2_SECRET_ACCESS_KEY=wavvy-r2-secret-access-key:latest \
   --set-secrets OPENAI_API_KEY=OPENAI_API_KEY:latest
 ```
 
+The worker publishes an audio and cover-image Wavv without generating an MP4
+sharing derivative. The MP4 encoding stage remains available for a future
+explicit social-video export, but is not part of normal submission processing.
 The worker transcribes the standardized MP3 before publishing, applies a
 transcript-derived title when the submission has no title, merges conservative
 audio-event and AI tags, detects the transcript language, creates search aliases
@@ -179,16 +194,15 @@ as `AI`. Public Wavv pages hide AI-only tags, while lexical and hybrid search us
 all tag sources. If the same tag has both explicit and AI provenance, it remains
 visible once. The internal review page shows AI search tags separately.
 
-The Cloud Run Job therefore requires `OPENAI_API_KEY` (or the legacy
+The Cloud Run service therefore requires `OPENAI_API_KEY` (or the legacy
 `AI_API_KEY`) in addition to its database and R2 credentials. Optional
 `TRANSCRIPTION_MODEL`, `AI_MODEL`, and `EMBEDDING_MODEL` variables override the
 application defaults. Store API keys in Secret Manager; do not bake them into
 the image or pass them as ordinary environment-variable values.
 
-The service account used by the web app to trigger executions needs permission
-to run the job with overrides. Google documents the REST execution endpoint as
-`POST /v2/projects/{project}/locations/{region}/jobs/{job}:run`; Wavvy calls
-that endpoint after enqueueing the processing job.
+The web trigger service account can enqueue only on the dedicated processing
+queue and invoke only the private worker service. It attaches its OIDC identity
+to each task request.
 
 ## Environment
 
@@ -249,7 +263,6 @@ Expected key layout:
 - `uploads/originals/{userId}/{submissionId}/{filename}`
 - `processing/{submissionId}/source.{extension}`
 - `waves/{wavvId}/audio.mp3`
-- `waves/{wavvId}/video.mp4`
 - `waves/{wavvId}/thumbnail.webp`
 - `waves/{wavvId}/metadata.json`
 

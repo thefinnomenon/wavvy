@@ -30,7 +30,7 @@ env:
   GCP_PROJECT_ID: wavvy-finn
   GCP_REGION: us-central1
   ARTIFACT_REGISTRY_REPOSITORY: wavvy
-  CLOUD_RUN_JOB_NAME: wavvy-process-submission
+  CLOUD_RUN_SERVICE_NAME: wavvy-process-submission-service
   IMAGE_NAME: worker
 
 jobs:
@@ -67,11 +67,11 @@ jobs:
           docker push "${IMAGE}"
           docker push "${LATEST_IMAGE}"
 
-      - name: Update Cloud Run job image
+      - name: Update Cloud Run service image
         env:
           IMAGE: ${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.ARTIFACT_REGISTRY_REPOSITORY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
         run: |
-          gcloud run jobs update "${CLOUD_RUN_JOB_NAME}" \
+          gcloud run services update "${CLOUD_RUN_SERVICE_NAME}" \
             --project "${GCP_PROJECT_ID}" \
             --region "${GCP_REGION}" \
             --image "${IMAGE}"

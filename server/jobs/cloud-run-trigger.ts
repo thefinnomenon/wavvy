@@ -27,9 +27,18 @@ export async function triggerSubmissionCloudRunJob(input: {
 
   const projectId = serverEnv.CLOUD_RUN_PROCESSING_PROJECT_ID;
   const region = serverEnv.CLOUD_RUN_PROCESSING_REGION;
+  const serviceUrl = serverEnv.CLOUD_RUN_PROCESSING_SERVICE_URL;
+  const queueName = serverEnv.CLOUD_RUN_PROCESSING_QUEUE_NAME;
+  const invokerServiceAccount =
+    serverEnv.CLOUD_RUN_PROCESSING_INVOKER_SERVICE_ACCOUNT;
   const jobName = serverEnv.CLOUD_RUN_PROCESSING_JOB_NAME;
 
-  if (!projectId || !region || !jobName) {
+  if (
+    !projectId ||
+    !region ||
+    (!serviceUrl && !jobName) ||
+    (serviceUrl && (!queueName || !invokerServiceAccount))
+  ) {
     return {
       triggered: false,
       reason: "not_configured",
@@ -37,21 +46,33 @@ export async function triggerSubmissionCloudRunJob(input: {
   }
 
   const accessToken = await getAccessToken();
-  const response = await fetch(
-    `https://run.googleapis.com/v2/projects/${encodeURIComponent(
-      projectId,
-    )}/locations/${encodeURIComponent(region)}/jobs/${encodeURIComponent(
-      jobName,
-    )}:run`,
-    {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${accessToken}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify(buildCloudRunJobRunRequest(input)),
+  const target = serviceUrl
+    ? `https://cloudtasks.googleapis.com/v2/projects/${encodeURIComponent(
+        projectId,
+      )}/locations/${encodeURIComponent(region)}/queues/${encodeURIComponent(
+        queueName!,
+      )}/tasks`
+    : `https://run.googleapis.com/v2/projects/${encodeURIComponent(
+        projectId,
+      )}/locations/${encodeURIComponent(region)}/jobs/${encodeURIComponent(
+        jobName!,
+      )}:run`;
+  const response = await fetch(target, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${accessToken}`,
+      "content-type": "application/json",
     },
-  );
+    body: JSON.stringify(
+      serviceUrl
+        ? buildCloudTasksCreateRequest({
+            ...input,
+            serviceUrl,
+            invokerServiceAccount: invokerServiceAccount!,
+          })
+        : buildCloudRunJobRunRequest(input),
+    ),
+  });
   const result = await readJsonResponse(response);
 
   if (!response.ok) {
@@ -66,6 +87,30 @@ export async function triggerSubmissionCloudRunJob(input: {
     triggered: true,
     operationName: operationName(result),
     response: result,
+  };
+}
+
+export function buildCloudTasksCreateRequest(input: {
+  submissionId: string;
+  serviceUrl: string;
+  invokerServiceAccount: string;
+}) {
+  return {
+    task: {
+      httpRequest: {
+        httpMethod: "POST",
+        url: `${input.serviceUrl.replace(/\/$/, "")}/process`,
+        headers: { "Content-Type": "application/json" },
+        body: Buffer.from(
+          JSON.stringify({ submissionId: input.submissionId }),
+        ).toString("base64"),
+        oidcToken: {
+          serviceAccountEmail: input.invokerServiceAccount,
+          audience: input.serviceUrl,
+        },
+      },
+      dispatchDeadline: serverEnv.CLOUD_RUN_PROCESSING_TASK_TIMEOUT ?? "900s",
+    },
   };
 }
 
@@ -114,7 +159,10 @@ function isCloudRunProcessingConfigured() {
   return Boolean(
     serverEnv.CLOUD_RUN_PROCESSING_PROJECT_ID &&
     serverEnv.CLOUD_RUN_PROCESSING_REGION &&
-    serverEnv.CLOUD_RUN_PROCESSING_JOB_NAME,
+    (serverEnv.CLOUD_RUN_PROCESSING_SERVICE_URL
+      ? serverEnv.CLOUD_RUN_PROCESSING_QUEUE_NAME &&
+        serverEnv.CLOUD_RUN_PROCESSING_INVOKER_SERVICE_ACCOUNT
+      : serverEnv.CLOUD_RUN_PROCESSING_JOB_NAME),
   );
 }
 

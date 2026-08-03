@@ -17,6 +17,14 @@ RUN npx esbuild server/worker/cli.ts \
   --outfile=dist/worker.cjs \
   --external:@prisma/client \
   --external:.prisma/client
+RUN npx esbuild server/worker/service.ts \
+  --bundle \
+  --platform=node \
+  --format=cjs \
+  --target=node22 \
+  --outfile=dist/worker-service.cjs \
+  --external:@prisma/client \
+  --external:.prisma/client
 RUN mkdir -p worker-node-modules/@prisma/client/runtime worker-node-modules/.prisma \
   && cp \
     node_modules/@prisma/client/default.js \
@@ -49,4 +57,4 @@ COPY prisma ./prisma
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/worker-node-modules ./node_modules
 
-CMD ["node", "dist/worker.cjs", "--next"]
+CMD ["node", "dist/worker-service.cjs"]

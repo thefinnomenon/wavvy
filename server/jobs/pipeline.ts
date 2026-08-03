@@ -54,7 +54,8 @@ export const implementedProcessingSteps = processingPipelineSteps
       "TRIM_MEDIA",
       "ENCODE_AUDIO",
       "GENERATE_THUMBNAILS",
-      "ENCODE_VIDEO",
+      // ENCODE_VIDEO is intentionally inactive. Keep the stage and worker
+      // implementation for a future explicit social-video export.
       "TRANSCRIBE",
       "GENERATE_METADATA",
     ].includes(stage.type),

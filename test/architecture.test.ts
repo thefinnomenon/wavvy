@@ -20,7 +20,10 @@ import {
   validateUpload,
 } from "@/lib/validation/upload";
 import { slugify } from "@/lib/validation/slug";
-import { buildCloudRunJobRunRequest } from "@/server/jobs/cloud-run-trigger";
+import {
+  buildCloudRunJobRunRequest,
+  buildCloudTasksCreateRequest,
+} from "@/server/jobs/cloud-run-trigger";
 import { implementedProcessingSteps } from "@/server/jobs/pipeline";
 
 describe("production architecture helpers", () => {
@@ -178,7 +181,30 @@ describe("production architecture helpers", () => {
     });
   });
 
+  it("builds an authenticated Cloud Task for the warm worker service", () => {
+    const request = buildCloudTasksCreateRequest({
+      submissionId: "sub_123",
+      serviceUrl: "https://wavvy-worker.example.run.app",
+      invokerServiceAccount: "wavvy-worker@example.iam.gserviceaccount.com",
+    });
+
+    expect(request.task.httpRequest).toMatchObject({
+      httpMethod: "POST",
+      url: "https://wavvy-worker.example.run.app/process",
+      oidcToken: {
+        serviceAccountEmail: "wavvy-worker@example.iam.gserviceaccount.com",
+        audience: "https://wavvy-worker.example.run.app",
+      },
+    });
+    expect(
+      JSON.parse(
+        Buffer.from(request.task.httpRequest.body, "base64").toString("utf8"),
+      ),
+    ).toEqual({ submissionId: "sub_123" });
+  });
+
   it("enriches imported media before the worker publishes it", () => {
+    expect(implementedProcessingSteps).not.toContain("ENCODE_VIDEO");
     expect(implementedProcessingSteps).toContain("TRANSCRIBE");
     expect(implementedProcessingSteps).toContain("GENERATE_METADATA");
     expect(implementedProcessingSteps.indexOf("TRANSCRIBE")).toBeLessThan(

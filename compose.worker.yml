@@ -2,6 +2,7 @@ services:
   worker:
     build:
       context: .
+    command: ["node", "dist/worker.cjs", "--next"]
     env_file:
       - .env
     environment:

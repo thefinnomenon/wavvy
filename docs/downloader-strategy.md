@@ -6,8 +6,9 @@ Wavvy no longer runs `yt-dlp` for preview acquisition. The current MVP plan is:
 2. Next.js stores the returned preview media in temp storage.
 3. The browser trims and selects a cover against that preview.
 4. Submission metadata includes the original canonical source URL and temp source object key.
-5. One Cloud Run worker execution runs FFmpeg for the final audio, share video,
-   cover image, and publish step.
+5. One Cloud Run worker execution runs FFmpeg for the final audio and cover
+   image, then publishes the Wavv. Share-video encoding is reserved for a
+   future explicit export rather than every submission.
 
 ## RapidAPI candidates
 
@@ -62,7 +63,7 @@ The worker image should stay FFmpeg-only. It still needs:
 - The Prisma runtime and generated client, because the worker claims jobs,
   reads submission metadata, and writes Wavv records.
 - FFmpeg and FFprobe, because final trim, audio extraction, cover extraction,
-  and share-video rendering are server-side media operations.
+  and any future share-video rendering are server-side media operations.
 
 The current `wavvy-worker:latest` image is roughly 414 MB locally. Docker
 history shows the largest fixed layers are the Node base layer and the Alpine
