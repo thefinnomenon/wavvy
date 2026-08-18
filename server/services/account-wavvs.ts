@@ -4,8 +4,10 @@ import path from "node:path";
 import type { WavvStatus } from "@prisma/client";
 
 import { isR2Configured } from "@/lib/env/server";
+import type { Locale } from "@/lib/i18n/config";
 import { localDataDir } from "@/lib/local-data-dir";
 import { mediaStorage } from "@/lib/storage/media-storage";
+import { localizedTagName } from "@/lib/tags/catalog";
 import {
   ownedWavvWhere,
   uniqueWavvObjectKeys,
@@ -42,6 +44,7 @@ export class AccountWavvNotFoundError extends Error {
 
 export async function getAccountWavvs(
   userId: string,
+  locale: Locale,
   requestedCursor?: string,
 ): Promise<AccountWavvPage> {
   const prisma = requirePrisma();
@@ -84,7 +87,7 @@ export async function getAccountWavvs(
       slug: wavv.slug,
       title: wavv.title,
       status: wavv.status,
-      tags: wavv.tags.map(({ tag }) => tag.name),
+      tags: wavv.tags.map(({ tag }) => localizedTagName(tag.name, locale)),
       imageUrl: wavv.imageKey ? `/media/${wavv.imageKey}` : undefined,
       audioUrl: `/media/${wavv.audioKey}`,
       videoUrl: wavv.videoKey ? `/media/${wavv.videoKey}` : undefined,

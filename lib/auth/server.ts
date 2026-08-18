@@ -8,6 +8,8 @@ import {
   serverEnv,
   usesDevelopmentMagicLinkFallback,
 } from "@/lib/env/server";
+import { portuguesePathPrefix, type Locale } from "@/lib/i18n/config";
+import { translate } from "@/lib/i18n/dictionaries";
 import { rememberDevelopmentMagicLink } from "@/server/services/development-magic-link";
 
 async function sendMagicLink({
@@ -37,6 +39,11 @@ async function sendMagicLink({
     );
   }
 
+  const locale = magicLinkLocale(url);
+  const subject = translate(locale, "signin.emailSubject");
+  const instruction = translate(locale, "signin.emailInstruction");
+  const expiry = translate(locale, "signin.emailExpiry");
+
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -47,9 +54,9 @@ async function sendMagicLink({
     body: JSON.stringify({
       from: serverEnv.EMAIL_FROM,
       to: [email],
-      subject: "Sign in to Wavvy",
-      text: `Use this link to sign in to Wavvy:\n\n${url}\n\nThis link expires shortly and can only be used once.`,
-      html: `<div style="font-family:Inter,Arial,sans-serif;color:#2f2c28;line-height:1.6"><h1 style="font-size:24px">Sign in to Wavvy</h1><p>Use the button below to finish signing in.</p><p><a href="${escapeHtml(url)}" style="display:inline-block;border-radius:999px;background:#ec4b36;color:#fff;padding:12px 18px;text-decoration:none;font-weight:700">Sign in to Wavvy</a></p><p style="color:#635c54;font-size:14px">This link expires shortly and can only be used once.</p></div>`,
+      subject,
+      text: translate(locale, "signin.emailText", { url }),
+      html: `<div style="font-family:Inter,Arial,sans-serif;color:#2f2c28;line-height:1.6"><h1 style="font-size:24px">${subject}</h1><p>${instruction}</p><p><a href="${escapeHtml(url)}" style="display:inline-block;border-radius:999px;background:#ec4b36;color:#fff;padding:12px 18px;text-decoration:none;font-weight:700">${subject}</a></p><p style="color:#635c54;font-size:14px">${expiry}</p></div>`,
     }),
   });
 
@@ -57,6 +64,18 @@ async function sendMagicLink({
     throw new Error(
       `Resend rejected the magic-link email (${response.status}).`,
     );
+  }
+}
+
+function magicLinkLocale(value: string): Locale {
+  try {
+    const callbackURL = new URL(value).searchParams.get("callbackURL") ?? "";
+    return callbackURL === portuguesePathPrefix ||
+      callbackURL.startsWith(`${portuguesePathPrefix}/`)
+      ? "pt-BR"
+      : "en";
+  } catch {
+    return "en";
   }
 }
 

@@ -30,6 +30,7 @@ import { Range } from "react-range";
 import { useRouter } from "next/navigation";
 
 import { SubmissionProgress } from "@/components/create/submission-progress";
+import { useI18n } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -66,27 +67,22 @@ type CoverCropPointer = {
 };
 const coverCropCorners: Array<{
   corner: CoverCropCorner;
-  label: string;
   className: string;
 }> = [
   {
     corner: "northwest",
-    label: "Resize cover crop from top left",
     className: "-top-[22px] -left-[22px] cursor-nwse-resize",
   },
   {
     corner: "northeast",
-    label: "Resize cover crop from top right",
     className: "-top-[22px] -right-[22px] cursor-nesw-resize",
   },
   {
     corner: "southwest",
-    label: "Resize cover crop from bottom left",
     className: "-bottom-[22px] -left-[22px] cursor-nesw-resize",
   },
   {
     corner: "southeast",
-    label: "Resize cover crop from bottom right",
     className: "-right-[22px] -bottom-[22px] cursor-nwse-resize",
   },
 ];
@@ -103,6 +99,7 @@ export function InternalUploadForm({
   initialSourceUrl?: string;
   initialSubmissionId?: string;
 }) {
+  const { href, locale, t } = useI18n();
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -174,10 +171,10 @@ export function InternalUploadForm({
     isCoverConfirmed,
   });
   const stepTitle = {
-    source: "Add source",
-    trim: "Trim",
-    cover: "Select cover photo",
-    tags: "Preview, tag, & submit",
+    source: t("create.addSource"),
+    trim: t("create.trim"),
+    cover: t("create.cover"),
+    tags: t("create.details"),
   }[activeStep];
   const StepIcon = {
     source: Upload,
@@ -186,7 +183,7 @@ export function InternalUploadForm({
     tags: PencilLine,
   }[activeStep];
   const submissionTitle =
-    suggestedTitle === "Wavv title" ? "Untitled Wavv" : suggestedTitle;
+    suggestedTitle === "Wavv title" ? t("create.untitled") : suggestedTitle;
 
   useEffect(() => {
     return () => {
@@ -241,21 +238,23 @@ export function InternalUploadForm({
       resetSourceSelection();
       setPendingSubmissionId(submission.submissionId);
       router.replace(
-        `/create?${new URLSearchParams({
-          submission: submission.submissionId,
-        }).toString()}`,
+        href(
+          `/create?${new URLSearchParams({
+            submission: submission.submissionId,
+          }).toString()}`,
+        ),
         { scroll: false },
       );
-      showToast("success", "Upload complete. Creating your Wavv now.");
+      showToast("success", t("create.uploadComplete"));
     },
-    [resetSourceSelection, router, showToast],
+    [href, resetSourceSelection, router, showToast, t],
   );
 
   const handleCreateAnother = useCallback(() => {
     resetSourceSelection();
     setPendingSubmissionId("");
-    router.replace("/create", { scroll: false });
-  }, [resetSourceSelection, router]);
+    router.replace(href("/create"), { scroll: false });
+  }, [href, resetSourceSelection, router]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     const form = event.currentTarget;
@@ -271,7 +270,9 @@ export function InternalUploadForm({
         handleSubmissionQueued(result);
       } catch (error) {
         const message =
-          error instanceof Error ? error.message : "Source link failed.";
+          error instanceof Error && locale === "en"
+            ? error.message
+            : t("create.sourceFailed");
         showToast("error", message);
       } finally {
         setIsDirectUploading(false);
@@ -319,8 +320,10 @@ export function InternalUploadForm({
         if (!localUploadResponse.ok || !("jobCount" in localUploadResult)) {
           throw new Error(
             "message" in localUploadResult
-              ? localUploadResult.message
-              : "Local upload could not be queued.",
+              ? locale === "en"
+                ? localUploadResult.message
+                : t("create.localQueueFailed")
+              : t("create.localQueueFailed"),
           );
         }
 
@@ -331,8 +334,10 @@ export function InternalUploadForm({
       if (!createResponse.ok || !("upload" in uploadIntent)) {
         throw new Error(
           "message" in uploadIntent
-            ? uploadIntent.message
-            : "Upload could not be prepared.",
+            ? locale === "en"
+              ? uploadIntent.message
+              : t("create.prepareFailed")
+            : t("create.prepareFailed"),
         );
       }
 
@@ -357,14 +362,19 @@ export function InternalUploadForm({
       if (!completeResponse.ok || !("jobCount" in completeResult)) {
         throw new Error(
           "message" in completeResult
-            ? completeResult.message
-            : "Upload completed, but processing was not queued.",
+            ? locale === "en"
+              ? completeResult.message
+              : t("create.processingQueueFailed")
+            : t("create.processingQueueFailed"),
         );
       }
 
       handleSubmissionQueued(completeResult);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Upload failed.";
+      const message =
+        error instanceof Error && locale === "en"
+          ? error.message
+          : t("create.uploadFailed");
       showToast("error", message);
     } finally {
       setIsDirectUploading(false);
@@ -396,8 +406,10 @@ export function InternalUploadForm({
     if (!response.ok || !("jobCount" in result)) {
       throw new Error(
         "message" in result
-          ? result.message
-          : "Source link could not be submitted.",
+          ? locale === "en"
+            ? result.message
+            : t("create.submitLinkFailed")
+          : t("create.submitLinkFailed"),
       );
     }
 
@@ -436,20 +448,22 @@ export function InternalUploadForm({
       className="grid content-start gap-5"
     >
       <section className="border-border bg-card text-card-foreground grid content-start gap-4 rounded-[8px] border p-5">
-        <div className="flex min-h-11 items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
+        <div className="flex min-h-11 items-start justify-between gap-3 sm:items-center sm:gap-4">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <StepIcon size={18} className="text-[#ec4b36]" />
             <h2 className="text-card-foreground text-xl font-black">
               {stepTitle}
             </h2>
           </div>
           {showMediaStep ? (
-            <div className="flex flex-wrap justify-end gap-2">
+            <div className="flex shrink-0 flex-nowrap justify-end gap-2">
               {mediaActions}
               {activeStep === "tags" ? (
                 <Button
                   type="submit"
-                  aria-label={isSubmitting ? "Submitting Wavv" : "Submit Wavv"}
+                  aria-label={
+                    isSubmitting ? t("create.submitting") : t("create.submit")
+                  }
                   className="h-11 w-11 rounded-full p-0"
                   disabled={isSubmitting}
                 >
@@ -473,7 +487,7 @@ export function InternalUploadForm({
         >
           <label className="grid gap-2">
             <span className="text-muted-foreground text-sm font-black">
-              Audio or video file
+              {t("create.file")}
             </span>
             <Input
               ref={fileInputRef}
@@ -517,7 +531,7 @@ export function InternalUploadForm({
               htmlFor="sourceUrl"
               className="text-muted-foreground text-sm font-black"
             >
-              Video link
+              {t("create.videoLink")}
             </label>
             <div className="relative">
               <Link2
@@ -543,7 +557,7 @@ export function InternalUploadForm({
                   setTags([]);
                   setMediaActions(null);
                 }}
-                placeholder="YouTube, Instagram, TikTok, Facebook, or direct media URL"
+                placeholder={t("create.linkPlaceholder")}
                 className="pl-11"
               />
             </div>
@@ -597,7 +611,7 @@ export function InternalUploadForm({
               <div className="grid gap-4">
                 <label className="grid gap-2" htmlFor="title">
                   <span className="text-muted-foreground text-sm font-black">
-                    Title
+                    {t("create.titleLabel")}
                   </span>
                   <Input
                     key={submissionTitle}
@@ -625,10 +639,9 @@ export function InternalUploadForm({
                   {({ value }) => (
                     <>
                       <div className="grid gap-1">
-                        <TagsInputLabel>Tags</TagsInputLabel>
+                        <TagsInputLabel>{t("create.tags")}</TagsInputLabel>
                         <p className="text-muted-foreground text-sm font-semibold">
-                          Tags help people find your Wavv. Separate with commas
-                          to add multiple tags.
+                          {t("create.tagsHelp")}
                         </p>
                       </div>
                       <TagsInputList>
@@ -640,8 +653,8 @@ export function InternalUploadForm({
                         <TagsInputInput
                           placeholder={
                             value.length
-                              ? "Add tag"
-                              : "no, wow, angry, laughing"
+                              ? t("create.addTag")
+                              : t("create.tagExamples")
                           }
                           autoComplete="off"
                           disabled={isSubmitting}
@@ -722,6 +735,7 @@ function MediaPreview({
   onResetSource: () => void;
   disableActions: boolean;
 }) {
+  const { locale, t } = useI18n();
   const provider = detectProvider(sourceUrl);
   const directLink =
     provider === "direct-video" || provider === "direct-audio"
@@ -751,11 +765,13 @@ function MediaPreview({
     return (
       <div className="border-border bg-muted grid min-h-48 content-center gap-3 rounded-[8px] border border-dashed p-5 text-center">
         <p className="text-muted-foreground text-sm font-bold">
-          {previewUnavailable ? "Ready to submit" : "Preview"}
+          {previewUnavailable ? t("create.readyToSubmit") : t("create.preview")}
         </p>
         {previewUnavailable ? (
           <p className="text-muted-foreground mx-auto max-w-xl text-sm font-semibold">
-            {previewState.message}
+            {locale === "pt-BR"
+              ? t("create.previewUnavailable")
+              : previewState.message}
           </p>
         ) : needsLinkedPreview ? (
           <LinkedPreviewLoader
@@ -818,13 +834,14 @@ function LinkedPreviewLoader({
   setPreviewState: Dispatch<SetStateAction<PreviewState>>;
   setTags: Dispatch<SetStateAction<string[]>>;
 }) {
+  const { locale, t } = useI18n();
   useEffect(() => {
     let isCancelled = false;
 
     async function loadPreview() {
       setPreviewState({
         status: "loading",
-        message: "Preparing preview...",
+        message: t("create.preparingPreview"),
       });
 
       try {
@@ -847,8 +864,10 @@ function LinkedPreviewLoader({
 
           const message =
             "message" in result && result.message
-              ? result.message
-              : "Preview could not be loaded.";
+              ? locale === "en"
+                ? result.message
+                : t("create.previewFailed")
+              : t("create.previewFailed");
           const code = "code" in result ? result.code : undefined;
 
           setPreviewState({
@@ -864,7 +883,7 @@ function LinkedPreviewLoader({
         }
 
         if (!("mediaUrl" in result)) {
-          throw new Error("Preview could not be loaded.");
+          throw new Error(t("create.previewFailed"));
         }
 
         setLinkedPreview(result);
@@ -889,9 +908,7 @@ function LinkedPreviewLoader({
         setPreviewState({
           status: "error",
           message:
-            error instanceof Error
-              ? error.message
-              : "Preview could not be loaded.",
+            error instanceof Error ? error.message : t("create.previewFailed"),
         });
       }
     }
@@ -901,7 +918,7 @@ function LinkedPreviewLoader({
     return () => {
       isCancelled = true;
     };
-  }, [setLinkedPreview, setPreviewState, setTags, sourceUrl]);
+  }, [locale, setLinkedPreview, setPreviewState, setTags, sourceUrl, t]);
 
   return (
     <div className="grid justify-items-center gap-2">
@@ -970,6 +987,7 @@ function MediaScrubber({
   onResetSource: () => void;
   disableActions: boolean;
 }) {
+  const { t } = useI18n();
   const mediaRef = useRef<HTMLMediaElement | null>(null);
   const metadataPollRef = useRef<number | null>(null);
   const isLoopingSelectionRef = useRef(false);
@@ -1577,7 +1595,7 @@ function MediaScrubber({
         setMediaActions(
           <Button
             type="button"
-            aria-label="Back to cover crop"
+            aria-label={t("create.backCover")}
             variant="outline"
             className="h-11 w-11 rounded-full p-0"
             disabled={!duration || disableActions}
@@ -1591,7 +1609,7 @@ function MediaScrubber({
           <>
             <Button
               type="button"
-              aria-label="Back to trim"
+              aria-label={t("create.backTrim")}
               variant="outline"
               className="h-11 w-11 rounded-full p-0"
               disabled={!duration || disableActions}
@@ -1602,7 +1620,7 @@ function MediaScrubber({
             {isVideo ? (
               <Button
                 type="button"
-                aria-label="Confirm cover image"
+                aria-label={t("create.confirmCover")}
                 className="h-11 w-11 rounded-full p-0"
                 disabled={!duration || disableActions}
                 onClick={confirmCoverImage}
@@ -1618,7 +1636,7 @@ function MediaScrubber({
         <>
           <Button
             type="button"
-            aria-label="Back to source"
+            aria-label={t("create.backSource")}
             variant="outline"
             className="h-11 w-11 rounded-full p-0"
             disabled={!duration || disableActions}
@@ -1628,7 +1646,7 @@ function MediaScrubber({
           </Button>
           <Button
             type="button"
-            aria-label="Confirm trim"
+            aria-label={t("create.confirmTrim")}
             className="h-11 w-11 rounded-full p-0"
             disabled={!duration || end <= start || disableActions}
             onClick={confirmTrimSelection}
@@ -1654,6 +1672,7 @@ function MediaScrubber({
     onResetSource,
     setMediaActions,
     start,
+    t,
   ]);
 
   return (
@@ -1727,13 +1746,13 @@ function MediaScrubber({
         {isTrimConfirmed && isVideo && !isCoverConfirmed ? (
           <div
             ref={cropAreaRef}
-            aria-label="Cover crop area"
+            aria-label={t("create.coverArea")}
             className="pointer-events-none absolute inset-0"
           >
             <div
               ref={cropBoxRef}
-              aria-label="Move cover crop"
-              aria-description="Drag to move. Drag any corner to resize with a mouse, or pinch with two fingers on a touch screen."
+              aria-label={t("create.moveCover")}
+              aria-description={t("create.moveCoverDescription")}
               data-cover-crop
               tabIndex={0}
               className="pointer-events-auto absolute z-30 aspect-square cursor-move touch-none rounded-[6px] border-2 border-[#ec4b36] shadow-[0_0_0_9999px_rgba(0,0,0,0.35)] outline-none focus-visible:ring-2 focus-visible:ring-[#ec4b36]/40"
@@ -1750,11 +1769,19 @@ function MediaScrubber({
               onLostPointerCapture={finishCoverCropPointer}
               onKeyDown={moveCoverCropWithKeyboard}
             >
-              {coverCropCorners.map(({ corner, label, className }) => (
+              {coverCropCorners.map(({ corner, className }) => (
                 <button
                   key={corner}
                   type="button"
-                  aria-label={label}
+                  aria-label={t(
+                    corner === "northwest"
+                      ? "create.resizeNorthwest"
+                      : corner === "northeast"
+                        ? "create.resizeNortheast"
+                        : corner === "southwest"
+                          ? "create.resizeSouthwest"
+                          : "create.resizeSoutheast",
+                  )}
                   aria-describedby="resize-cover-crop-help"
                   data-cover-crop-corner={corner}
                   className={`absolute z-10 grid size-11 touch-none place-items-center rounded-full bg-transparent focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none [@media(pointer:coarse)]:hidden ${className}`}
@@ -1769,16 +1796,15 @@ function MediaScrubber({
                 </button>
               ))}
               <span id="resize-cover-crop-help" className="sr-only">
-                Drag a corner diagonally, use the arrow keys, or pinch with two
-                fingers to resize the cover square.
+                {t("create.resizeHelp")}
               </span>
             </div>
             <p className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-black/65 px-3 py-1.5 text-center text-xs font-black whitespace-nowrap text-white shadow-sm">
               <span className="[@media(pointer:coarse)]:hidden">
-                Drag to move · corners to resize
+                {t("create.dragCorners")}
               </span>
               <span className="hidden [@media(pointer:coarse)]:inline">
-                Drag to move · pinch to resize
+                {t("create.dragPinch")}
               </span>
             </p>
           </div>
@@ -1788,7 +1814,9 @@ function MediaScrubber({
           <div className="pointer-events-none absolute inset-0 z-30 grid place-items-center">
             <Button
               type="button"
-              aria-label={isPlayingSelection ? "Stop trim" : "Play trim"}
+              aria-label={
+                isPlayingSelection ? t("create.stopTrim") : t("create.playTrim")
+              }
               className="pointer-events-auto h-16 w-16 rounded-full p-0 shadow-lg ring-1 ring-white/30"
               disabled={!duration || end <= start}
               onClick={toggleSelectionPlayback}
@@ -1830,16 +1858,18 @@ function MediaScrubber({
         {!duration ? (
           <div className="absolute inset-0 grid place-items-center bg-black/30">
             <p className="rounded-full bg-black/55 px-4 py-2 text-sm font-black text-white">
-              Loading trim controls...
+              {t("create.loadingControls")}
             </p>
           </div>
         ) : null}
       </div>
       <div className="sr-only" aria-live="polite">
-        Trim {formatSeconds(start)} to {formatSeconds(end)}. Current playback{" "}
-        {formatSeconds(currentTime)}. Cover crop size{" "}
-        {Math.round(cropSize * 100)}
-        percent.
+        {t("create.trimStatus", {
+          start: formatSeconds(start),
+          end: formatSeconds(end),
+          current: formatSeconds(currentTime),
+          size: Math.round(cropSize * 100),
+        })}
       </div>
     </div>
   );
@@ -1862,6 +1892,7 @@ function CoverImagePreview({
   cropY: number;
   cropSize: number;
 }) {
+  const { t } = useI18n();
   const coverVideoRef = useRef<HTMLVideoElement | null>(null);
   const audioVideoRef = useRef<HTMLVideoElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -1979,7 +2010,7 @@ function CoverImagePreview({
       <div className="relative h-full w-full overflow-hidden bg-black">
         <video
           ref={coverVideoRef}
-          aria-label="Selected cover image"
+          aria-label={t("create.selectedCover")}
           className="pointer-events-none absolute max-h-none max-w-none object-fill"
           style={coverFrameStyle}
           src={source}
@@ -1997,7 +2028,9 @@ function CoverImagePreview({
         <div className="absolute inset-0 grid place-items-center bg-black/10">
           <button
             type="button"
-            aria-label={isPlaying ? "Stop audio preview" : "Play audio preview"}
+            aria-label={
+              isPlaying ? t("create.stopAudio") : t("create.playAudio")
+            }
             className="grid h-14 w-14 cursor-pointer place-items-center rounded-full bg-[#ec4b36] text-white shadow-lg ring-1 ring-white/30 transition-colors hover:bg-[#d83f2f] focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
             onClick={toggleAudioPlayback}
           >
@@ -2024,10 +2057,11 @@ function ThumbnailScrubber({
   thumbnail: number;
   setThumbnail: (value: number) => void;
 }) {
+  const { t } = useI18n();
   return (
     <div className="flex h-16 touch-none items-center px-6">
       <Range
-        label="Thumbnail frame"
+        label={t("create.thumbnailFrame")}
         max={end}
         min={start}
         step={TRIM_STEP_SECONDS}
@@ -2057,7 +2091,7 @@ function ThumbnailScrubber({
             <div
               key={key}
               {...thumbProps}
-              aria-label="Thumbnail frame"
+              aria-label={t("create.thumbnailFrame")}
               className={`grid h-12 w-5 cursor-ew-resize touch-none place-items-center rounded-sm bg-transparent outline-none ${
                 isDragged ? "ring-2 ring-[#ec4b36]/40" : ""
               }`}
@@ -2093,6 +2127,7 @@ function TrimRangeSlider({
   setEndSeconds: Dispatch<SetStateAction<string>>;
   seekTo: (value: number) => void;
 }) {
+  const { t } = useI18n();
   const [trackElement, setTrackElement] = useState<HTMLDivElement | null>(null);
   const [trackWidth, setTrackWidth] = useState(0);
   const max = duration || 0;
@@ -2157,7 +2192,7 @@ function TrimRangeSlider({
   if (!duration) {
     return (
       <div className="border-border bg-muted text-muted-foreground grid h-16 place-items-center rounded-[8px] border border-dashed text-sm font-bold">
-        Loading trim controls...
+        {t("create.loadingControls")}
       </div>
     );
   }
@@ -2167,7 +2202,7 @@ function TrimRangeSlider({
       <Range
         allowOverlap={false}
         draggableTrack
-        label="Trim range"
+        label={t("create.trimRange")}
         max={max}
         min={0}
         step={TRIM_STEP_SECONDS}
@@ -2241,7 +2276,9 @@ function TrimRangeSlider({
             <div
               key={key}
               {...thumbProps}
-              aria-label={index === 0 ? "Trim start" : "Trim end"}
+              aria-label={
+                index === 0 ? t("create.trimStart") : t("create.trimEnd")
+              }
               className={`grid h-12 w-4 touch-none ${cursorClass} place-items-center rounded-sm bg-transparent outline-none ${
                 isDragged ? "ring-2 ring-[#ec4b36]/40" : ""
               }`}

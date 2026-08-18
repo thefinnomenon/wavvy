@@ -6,7 +6,14 @@ import {
   HOMEPAGE_WAVVS_CACHE_TAG,
   wavvDetailCacheTag,
 } from "@/lib/cache/wavvs";
+import { defaultLocale, isLocale, type Locale } from "@/lib/i18n/config";
+import { translate } from "@/lib/i18n/dictionaries";
 import { parseEditableWavvInput, parseOwnedWavvId } from "@/lib/waves/editor";
+import {
+  MAX_WAVV_TAG_LENGTH,
+  MAX_WAVV_TAGS,
+  MAX_WAVV_TITLE_LENGTH,
+} from "@/lib/waves/editor";
 import {
   AccountWavvNotFoundError,
   deleteAccountWavv,
@@ -23,29 +30,39 @@ export async function saveAccountWavv(
   _previousState: AccountWavvActionState,
   formData: FormData,
 ): Promise<AccountWavvActionState> {
+  const locale = readActionLocale(formData);
   const user = await getCurrentUser();
 
   if (!user) {
     return {
       status: "error",
-      message: "Your session expired. Sign in and try again.",
+      message: translate(locale, "account.action.sessionExpired"),
     };
   }
 
   const input = parseEditableWavvInput(formData);
 
   if (!input.ok) {
-    return { status: "error", message: input.message };
+    return {
+      status: "error",
+      message: localizeEditorMessage(input.message, locale),
+    };
   }
 
   try {
     const wavv = await updateAccountWavv(user.id, input.data);
     invalidateWavvPages(wavv.slug);
 
-    return { status: "success", message: "Wavv updated." };
+    return {
+      status: "success",
+      message: translate(locale, "account.action.updated"),
+    };
   } catch (error) {
     if (error instanceof AccountWavvNotFoundError) {
-      return { status: "error", message: error.message };
+      return {
+        status: "error",
+        message: translate(locale, "account.action.notFound"),
+      };
     }
 
     console.error("Account Wavv update failed", {
@@ -53,7 +70,7 @@ export async function saveAccountWavv(
     });
     return {
       status: "error",
-      message: "The Wavv could not be updated. Try again.",
+      message: translate(locale, "account.action.updateFailed"),
     };
   }
 }
@@ -62,29 +79,39 @@ export async function removeAccountWavv(
   _previousState: AccountWavvActionState,
   formData: FormData,
 ): Promise<AccountWavvActionState> {
+  const locale = readActionLocale(formData);
   const user = await getCurrentUser();
 
   if (!user) {
     return {
       status: "error",
-      message: "Your session expired. Sign in and try again.",
+      message: translate(locale, "account.action.sessionExpired"),
     };
   }
 
   const parsedWavvId = parseOwnedWavvId(formData);
 
   if (!parsedWavvId.success) {
-    return { status: "error", message: "Choose a Wavv to delete." };
+    return {
+      status: "error",
+      message: translate(locale, "account.action.chooseDelete"),
+    };
   }
 
   try {
     const wavv = await deleteAccountWavv(user.id, parsedWavvId.data);
     invalidateWavvPages(wavv.slug);
 
-    return { status: "success", message: "Wavv deleted." };
+    return {
+      status: "success",
+      message: translate(locale, "account.action.deleted"),
+    };
   } catch (error) {
     if (error instanceof AccountWavvNotFoundError) {
-      return { status: "error", message: error.message };
+      return {
+        status: "error",
+        message: translate(locale, "account.action.notFound"),
+      };
     }
 
     console.error("Account Wavv deletion failed", {
@@ -92,9 +119,38 @@ export async function removeAccountWavv(
     });
     return {
       status: "error",
-      message: "The Wavv could not be deleted. Try again.",
+      message: translate(locale, "account.action.deleteFailed"),
     };
   }
+}
+
+function readActionLocale(formData: FormData): Locale {
+  const value = formData.get("locale");
+  return isLocale(value) ? value : defaultLocale;
+}
+
+function localizeEditorMessage(message: string, locale: Locale) {
+  if (message === "Add a title before saving.") {
+    return translate(locale, "account.action.addTitle");
+  }
+  if (message.startsWith("Keep the title under")) {
+    return translate(locale, "account.action.titleLength", {
+      count: MAX_WAVV_TITLE_LENGTH,
+    });
+  }
+  if (message.startsWith("Keep each tag under")) {
+    return translate(locale, "account.action.tagLength", {
+      count: MAX_WAVV_TAG_LENGTH,
+    });
+  }
+  if (message.startsWith("Use no more than")) {
+    return translate(locale, "account.action.tagCount", {
+      count: MAX_WAVV_TAGS,
+    });
+  }
+  return locale === "en"
+    ? message
+    : translate(locale, "account.action.details");
 }
 
 function invalidateWavvPages(slug: string) {

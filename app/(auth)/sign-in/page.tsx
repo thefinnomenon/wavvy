@@ -3,6 +3,9 @@ import { redirect } from "next/navigation";
 import { SignInPanel } from "@/components/auth/sign-in-panel";
 import { SiteHeader } from "@/components/layout/site-header";
 import { safeCallbackURL } from "@/lib/auth/redirect";
+import { localePath } from "@/lib/i18n/config";
+import type { TranslationKey } from "@/lib/i18n/dictionaries";
+import { getServerTranslator } from "@/lib/i18n/server";
 import {
   isGoogleAuthConfigured,
   isMagicLinkConfigured,
@@ -20,8 +23,12 @@ type SignInPageProps = {
 };
 
 export default async function SignInPage({ searchParams }: SignInPageProps) {
+  const { locale, t } = await getServerTranslator();
   const params = await searchParams;
-  const callbackURL = safeCallbackURL(params.callbackURL);
+  const callbackURL = safeCallbackURL(
+    params.callbackURL,
+    localePath("/account", locale),
+  );
   const user = await getCurrentUser();
   const googleEnabled = isGoogleAuthConfigured();
   const magicLinkEnabled = isMagicLinkConfigured();
@@ -36,16 +43,20 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
       <SiteHeader />
       <main className="mx-auto grid min-h-[calc(100vh-84px)] w-full max-w-md content-center gap-6 px-4 py-10 sm:px-6">
         <header>
-          <p className="text-sm font-black text-[#13ac87]">Welcome to Wavvy</p>
+          <p className="text-sm font-black text-[#13ac87]">
+            {t("signin.eyebrow")}
+          </p>
           <h1 className="mt-2 text-4xl font-black tracking-normal text-[#2f2c28]">
-            Sign in to create.
+            {t("signin.title")}
           </h1>
           <p className="mt-3 leading-7 text-[#635c54]">
-            {signInDescription({
-              googleEnabled,
-              magicLinkEnabled,
-              developmentMagicLinkEnabled,
-            })}
+            {t(
+              signInDescriptionKey({
+                googleEnabled,
+                magicLinkEnabled,
+                developmentMagicLinkEnabled,
+              }),
+            )}
           </p>
         </header>
         {params.error ? (
@@ -53,7 +64,7 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
             className="rounded-[8px] border border-[#e2dbd0] bg-white p-3 text-sm font-semibold text-[#9f2f24]"
             role="alert"
           >
-            That sign-in link could not be completed. Please try again.
+            {t("signin.error")}
           </p>
         ) : null}
         <SignInPanel
@@ -67,28 +78,26 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
   );
 }
 
-function signInDescription(input: {
+function signInDescriptionKey(input: {
   googleEnabled: boolean;
   magicLinkEnabled: boolean;
   developmentMagicLinkEnabled: boolean;
-}) {
+}): TranslationKey {
   if (input.developmentMagicLinkEnabled) {
-    return input.googleEnabled
-      ? "Continue with Google or use a local one-time sign-in link."
-      : "Use a local one-time link to sign in during development.";
+    return input.googleEnabled ? "signin.devBoth" : "signin.devMagic";
   }
 
   if (input.googleEnabled && input.magicLinkEnabled) {
-    return "Continue with Google or use a one-time link sent to your email.";
+    return "signin.both";
   }
 
   if (input.googleEnabled) {
-    return "Continue with your Google account.";
+    return "signin.googleOnly";
   }
 
   if (input.magicLinkEnabled) {
-    return "Use a one-time link sent to your email.";
+    return "signin.magicOnly";
   }
 
-  return "Sign-in is not configured for this environment yet.";
+  return "signin.unconfigured";
 }

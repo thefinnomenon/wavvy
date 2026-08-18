@@ -1,6 +1,7 @@
 import type { AliasSource, Prisma } from "@prisma/client";
 
 import { normalizeSearch } from "@/lib/normalize-search";
+import { canonicalTagName } from "@/lib/tags/catalog";
 
 type WavvTagGroup = {
   source: AliasSource;
@@ -15,7 +16,7 @@ export async function replaceWavvTags(
   const sources = [...new Set(groups.map(({ source }) => source))];
   const normalizedTags = groups.flatMap(({ source, tags }) =>
     [...new Set(tags)].flatMap((tag) => {
-      const name = tag.trim().toLowerCase();
+      const name = canonicalTagName(tag);
       const normalizedName = normalizeSearch(name);
       const slug = normalizedName.replace(/\s+/g, "-");
 

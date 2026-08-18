@@ -3,10 +3,12 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { useI18n } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth/client";
 
 export function SignOutButton() {
+  const { href, t } = useI18n();
   const router = useRouter();
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -19,14 +21,14 @@ export function SignOutButton() {
       const result = await authClient.signOut();
 
       if (result.error) {
-        setError(result.error.message ?? "Sign out could not be completed.");
+        setError(result.error.message ?? t("signout.failed"));
         return;
       }
 
-      router.push("/");
+      router.push(href("/"));
       router.refresh();
     } catch {
-      setError("Sign out could not be completed.");
+      setError(t("signout.failed"));
     } finally {
       setIsPending(false);
     }
@@ -40,7 +42,7 @@ export function SignOutButton() {
         disabled={isPending}
         onClick={() => void signOut()}
       >
-        {isPending ? "Signing out..." : "Sign out"}
+        {isPending ? t("signout.pending") : t("signout.button")}
       </Button>
       {error ? (
         <p className="text-sm font-semibold text-[#9f2f24]" role="alert">

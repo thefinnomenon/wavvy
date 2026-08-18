@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { AudioPreviewButton } from "@/components/audio/audio-preview-button";
+import { useI18n } from "@/components/i18n/locale-provider";
 import { AudioShareButton } from "@/components/sharing/share-buttons";
 import { Card } from "@/components/ui/card";
 import { WavvArt } from "@/components/waves/wave-art";
@@ -25,6 +26,7 @@ export function WavvCoverCard({
   imageSizes = "(max-width: 639px) calc(100vw - 2rem), (max-width: 1023px) calc(50vw - 2rem), 373px",
   eagerImage = false,
 }: WavvCoverCardProps) {
+  const { t } = useI18n();
   const media = useShareableMedia({
     audioUrl: wave.audioUrl,
     videoUrl: wave.videoUrl,
@@ -47,7 +49,7 @@ export function WavvCoverCard({
       {href ? (
         <Link
           href={href}
-          aria-label={`Open Wavv: ${wave.title}`}
+          aria-label={t("wavv.open", { title: wave.title })}
           className="absolute inset-0 z-10 focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-[#ec4b36]"
         />
       ) : null}

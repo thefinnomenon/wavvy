@@ -1,24 +1,33 @@
 import type { Metadata, Viewport } from "next";
 
 import { AudioProvider } from "@/components/audio/audio-provider";
+import { LocaleProvider } from "@/components/i18n/locale-provider";
 import { Toaster } from "@/components/ui/sonner";
+import { getAppUrl } from "@/lib/env/server";
+import { getServerTranslator } from "@/lib/i18n/server";
 
 import "./globals.css";
 
-export const metadata: Metadata = {
-  title: "Wavvy",
-  description: "A small sharing prototype for short reaction audio clips.",
-  applicationName: "Wavvy",
-  appleWebApp: {
-    capable: true,
-    title: "Wavvy",
-    statusBarStyle: "default",
-  },
-  icons: {
-    icon: [{ url: "/icon.svg", type: "image/svg+xml", sizes: "any" }],
-    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
-  },
+export const appIcons: Metadata["icons"] = {
+  icon: [{ url: "/icon.svg", type: "image/svg+xml", sizes: "any" }],
+  apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getServerTranslator();
+  return {
+    metadataBase: new URL(getAppUrl()),
+    title: "Wavvy",
+    description: t("meta.description"),
+    applicationName: "Wavvy",
+    appleWebApp: {
+      capable: true,
+      title: "Wavvy",
+      statusBarStyle: "default",
+    },
+    icons: appIcons,
+  };
+}
 
 export const viewport: Viewport = {
   themeColor: [
@@ -27,16 +36,20 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const { locale } = await getServerTranslator();
+
   return (
-    <html lang="pt-BR">
+    <html lang={locale}>
       <body>
-        <AudioProvider>{children}</AudioProvider>
-        <Toaster />
+        <LocaleProvider locale={locale}>
+          <AudioProvider>{children}</AudioProvider>
+          <Toaster />
+        </LocaleProvider>
       </body>
     </html>
   );

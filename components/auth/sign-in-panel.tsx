@@ -2,6 +2,7 @@
 
 import { type FormEvent, useState } from "react";
 
+import { useI18n } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth/client";
@@ -20,6 +21,7 @@ export function SignInPanel({
   developmentMagicLinkEnabled,
   callbackURL,
 }: SignInPanelProps) {
+  const { href, t } = useI18n();
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -41,8 +43,8 @@ export function SignInPanel({
     setError(null);
     setStatus(
       developmentMagicLinkEnabled
-        ? "Creating local sign-in link..."
-        : "Sending magic link...",
+        ? t("signin.creatingLocal")
+        : t("signin.sendingLink"),
     );
     setDevelopmentMagicLink(null);
     setPendingAction("magic");
@@ -55,12 +57,12 @@ export function SignInPanel({
         email: normalizedEmail,
         callbackURL,
         newUserCallbackURL: callbackURL,
-        errorCallbackURL: signInHref(callbackURL),
+        errorCallbackURL: href(signInHref(callbackURL)),
         metadata: developmentRequestId ? { developmentRequestId } : undefined,
       });
 
       if (result.error) {
-        setError(result.error.message ?? "Magic link sign-in could not start.");
+        setError(result.error.message ?? t("signin.magicFailed"));
         setStatus(null);
         return;
       }
@@ -76,18 +78,18 @@ export function SignInPanel({
         const localMagicLink = developmentMagicLinkUrl(payload?.url);
 
         if (!response.ok || !localMagicLink) {
-          setError("The local sign-in link could not be prepared.");
+          setError(t("signin.localFailed"));
           setStatus(null);
           return;
         }
 
         setDevelopmentMagicLink(localMagicLink);
-        setStatus("Open the local sign-in link below.");
+        setStatus(t("signin.openLocal"));
       } else {
-        setStatus("Check your email for a sign-in link.");
+        setStatus(t("signin.checkEmail"));
       }
     } catch {
-      setError("Magic link sign-in could not start.");
+      setError(t("signin.magicFailed"));
       setStatus(null);
     } finally {
       setPendingAction(null);
@@ -96,12 +98,12 @@ export function SignInPanel({
 
   async function signInWithGoogle() {
     if (!googleEnabled) {
-      setError("Google sign-in is not configured for this environment.");
+      setError(t("signin.googleUnconfigured"));
       return;
     }
 
     setError(null);
-    setStatus("Opening Google sign-in...");
+    setStatus(t("signin.openingGoogle"));
     setPendingAction("google");
 
     try {
@@ -109,15 +111,15 @@ export function SignInPanel({
         provider: "google",
         callbackURL,
         newUserCallbackURL: callbackURL,
-        errorCallbackURL: signInHref(callbackURL),
+        errorCallbackURL: href(signInHref(callbackURL)),
       });
 
       if (result.error) {
-        setError(result.error.message ?? "Google sign-in could not start.");
+        setError(result.error.message ?? t("signin.googleFailed"));
         setStatus(null);
       }
     } catch {
-      setError("Google sign-in could not start.");
+      setError(t("signin.googleFailed"));
       setStatus(null);
     } finally {
       setPendingAction(null);
@@ -135,13 +137,13 @@ export function SignInPanel({
             onClick={() => void signInWithGoogle()}
           >
             {pendingAction === "google"
-              ? "Opening Google..."
-              : "Continue with Google"}
+              ? t("signin.openingGoogle")
+              : t("signin.continueGoogle")}
           </Button>
           {magicLinkEnabled ? (
             <div className="flex items-center gap-3 text-xs font-bold tracking-[0.08em] text-[#8d8377] uppercase">
               <span className="h-px flex-1 bg-[#e2dbd0]" />
-              Or
+              {t("signin.or")}
               <span className="h-px flex-1 bg-[#e2dbd0]" />
             </div>
           ) : null}
@@ -157,7 +159,7 @@ export function SignInPanel({
             htmlFor="sign-in-email"
             className="text-sm font-bold text-[#2f2c28]"
           >
-            Email
+            {t("signin.email")}
           </label>
           <Input
             id="sign-in-email"
@@ -181,17 +183,17 @@ export function SignInPanel({
           >
             {pendingAction === "magic"
               ? developmentMagicLinkEnabled
-                ? "Creating..."
-                : "Sending..."
+                ? t("signin.creating")
+                : t("signin.sending")
               : developmentMagicLinkEnabled
-                ? "Create local sign-in link"
-                : "Email me a sign-in link"}
+                ? t("signin.createLocal")
+                : t("signin.emailLink")}
           </Button>
         </form>
       ) : null}
       {!googleEnabled && !magicLinkEnabled ? (
         <p className="text-sm font-semibold text-[#9f2f24]" role="alert">
-          Sign-in providers have not been configured yet.
+          {t("signin.providersMissing")}
         </p>
       ) : null}
       {status ? (
@@ -201,7 +203,7 @@ export function SignInPanel({
       ) : null}
       {developmentMagicLink ? (
         <Button asChild className="w-full">
-          <a href={developmentMagicLink}>Continue signing in locally</a>
+          <a href={developmentMagicLink}>{t("signin.continueLocal")}</a>
         </Button>
       ) : null}
       {error ? (

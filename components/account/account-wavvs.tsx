@@ -7,6 +7,7 @@ import { Save, Trash2, TriangleAlert } from "lucide-react";
 
 import { removeAccountWavv, saveAccountWavv } from "@/app/account/actions";
 import type { AccountWavvActionState } from "@/app/account/actions";
+import { useI18n } from "@/components/i18n/locale-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,6 +43,7 @@ export function AccountWavvs({
   nextCursor,
   isLaterPage,
 }: AccountWavvsProps) {
+  const { href, t } = useI18n();
   return (
     <section className="grid gap-4" aria-labelledby="your-wavvs-heading">
       <div>
@@ -49,10 +51,10 @@ export function AccountWavvs({
           id="your-wavvs-heading"
           className="text-2xl font-black text-[#2f2c28]"
         >
-          Your Wavvs
+          {t("account.yourWavvs")}
         </h2>
         <p className="mt-1 text-sm font-semibold text-[#635c54]">
-          Edit how your Wavvs appear or remove ones you no longer want.
+          {t("account.description")}
         </p>
       </div>
 
@@ -69,13 +71,11 @@ export function AccountWavvs({
       ) : (
         <div className="rounded-[8px] border border-[#e2dbd0] bg-white p-6">
           <p className="font-black text-[#2f2c28]">
-            {isLaterPage
-              ? "There are no more Wavvs on this page."
-              : "You have not created any Wavvs yet."}
+            {isLaterPage ? t("account.noMore") : t("account.none")}
           </p>
           {!isLaterPage ? (
             <Button asChild className="mt-4">
-              <Link href="/create">Create your first Wavv</Link>
+              <Link href={href("/create")}>{t("account.createFirst")}</Link>
             </Button>
           ) : null}
         </div>
@@ -84,15 +84,17 @@ export function AccountWavvs({
       {isLaterPage || nextCursor ? (
         <nav
           className="flex items-center justify-between gap-3"
-          aria-label="Wavv pages"
+          aria-label={t("account.pages")}
         >
           <Button asChild variant="outline">
-            <Link href="/account">First page</Link>
+            <Link href={href("/account")}>{t("account.firstPage")}</Link>
           </Button>
           {nextCursor ? (
             <Button asChild variant="outline">
-              <Link href={`/account?cursor=${encodeURIComponent(nextCursor)}`}>
-                Next
+              <Link
+                href={href(`/account?cursor=${encodeURIComponent(nextCursor)}`)}
+              >
+                {t("account.next")}
               </Link>
             </Button>
           ) : null}
@@ -109,6 +111,7 @@ function AccountWavvEditor({
   wavv: AccountWavv;
   eagerImage: boolean;
 }) {
+  const { locale, t } = useI18n();
   const router = useRouter();
   const saveFormId = `save-wavv-${wavv.id}`;
   const deleteDialogRef = useRef<HTMLDialogElement | null>(null);
@@ -142,16 +145,23 @@ function AccountWavvEditor({
       <div className="grid min-w-0 gap-4">
         {wavv.status !== "PUBLISHED" ? (
           <div>
-            <Badge>{formatStatus(wavv.status)}</Badge>
+            <Badge>
+              {wavv.status === "DRAFT"
+                ? t("account.status.draft")
+                : t("account.status.ready_for_review")}
+            </Badge>
           </div>
         ) : null}
 
         <form id={saveFormId} action={saveAction} className="grid gap-4">
           <input type="hidden" name="wavvId" value={wavv.id} />
+          <input type="hidden" name="locale" value={locale} />
           <input type="hidden" name="tags" value={tags.join(",")} />
 
           <label className="grid gap-2" htmlFor={`title-${wavv.id}`}>
-            <span className="text-sm font-black text-[#635c54]">Title</span>
+            <span className="text-sm font-black text-[#635c54]">
+              {t("account.titleLabel")}
+            </span>
             <Input
               id={`title-${wavv.id}`}
               name="title"
@@ -176,9 +186,9 @@ function AccountWavvEditor({
             {({ value }) => (
               <>
                 <div className="grid gap-1">
-                  <TagsInputLabel>Tags</TagsInputLabel>
+                  <TagsInputLabel>{t("account.tags")}</TagsInputLabel>
                   <p className="text-sm font-semibold text-[#635c54]">
-                    Separate tags with commas. Use up to {MAX_WAVV_TAGS}.
+                    {t("account.tagsHelp", { count: MAX_WAVV_TAGS })}
                   </p>
                 </div>
                 <TagsInputList>
@@ -188,7 +198,11 @@ function AccountWavvEditor({
                     </TagsInputItem>
                   ))}
                   <TagsInputInput
-                    placeholder={value.length ? "Add tag" : "funny, wow"}
+                    placeholder={
+                      value.length
+                        ? t("create.addTag")
+                        : t("account.tagExamples")
+                    }
                     autoComplete="off"
                     disabled={isSaving || isDeleting}
                   />
@@ -219,7 +233,7 @@ function AccountWavvEditor({
               disabled={isSaving || isDeleting}
             >
               <Save aria-hidden="true" className="size-4" />
-              {isSaving ? "Saving..." : "Save changes"}
+              {isSaving ? t("account.saving") : t("account.save")}
             </Button>
 
             <Button
@@ -231,7 +245,7 @@ function AccountWavvEditor({
               onClick={() => deleteDialogRef.current?.showModal()}
             >
               <Trash2 aria-hidden="true" className="size-4" />
-              Delete
+              {t("account.delete")}
             </Button>
           </div>
         </div>
@@ -246,6 +260,7 @@ function AccountWavvEditor({
       >
         <form action={deleteAction} className="grid gap-5 p-6">
           <input type="hidden" name="wavvId" value={wavv.id} />
+          <input type="hidden" name="locale" value={locale} />
 
           <div className="flex items-start gap-3">
             <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-700">
@@ -256,13 +271,13 @@ function AccountWavvEditor({
                 id={`delete-wavv-title-${wavv.id}`}
                 className="text-xl font-black"
               >
-                Delete this Wavv?
+                {t("account.deleteTitle")}
               </h2>
               <p
                 id={`delete-wavv-description-${wavv.id}`}
                 className="mt-1 text-sm font-semibold text-[#635c54]"
               >
-                “{wavv.title}” and its media will be permanently deleted.
+                {t("account.deleteDescription", { title: wavv.title })}
               </p>
             </div>
           </div>
@@ -280,7 +295,7 @@ function AccountWavvEditor({
               disabled={isDeleting}
               onClick={() => deleteDialogRef.current?.close()}
             >
-              Cancel
+              {t("account.cancel")}
             </Button>
             <Button
               type="submit"
@@ -288,7 +303,7 @@ function AccountWavvEditor({
               className="bg-red-700 text-white hover:bg-red-800"
             >
               <Trash2 aria-hidden="true" className="size-4" />
-              {isDeleting ? "Deleting..." : "Delete Wavv"}
+              {isDeleting ? t("account.deleting") : t("account.deleteWavv")}
             </Button>
           </div>
         </form>
@@ -306,12 +321,4 @@ function normalizeTags(values: string[]) {
   return [...new Set(values.map((tag) => tag.trim().toLowerCase()))]
     .filter(Boolean)
     .slice(0, MAX_WAVV_TAGS);
-}
-
-function formatStatus(status: AccountWavv["status"]) {
-  return status
-    .toLowerCase()
-    .split("_")
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
 }

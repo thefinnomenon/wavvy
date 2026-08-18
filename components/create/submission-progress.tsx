@@ -10,6 +10,7 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/components/i18n/locale-provider";
 import type { SubmissionStatusResponse } from "@/lib/submissions/status";
 
 const POLL_INTERVAL_MS = 1_500;
@@ -21,9 +22,10 @@ export function SubmissionProgress({
   submissionId: string;
   onCreateAnother: () => void;
 }) {
+  const { href, locale, t } = useI18n();
   const [status, setStatus] = useState<SubmissionStatusResponse>({
     submissionId,
-    title: "Your Wavv",
+    title: t("create.progressDefaultTitle"),
     state: "processing",
   });
   const [connectionMessage, setConnectionMessage] = useState("");
@@ -45,8 +47,10 @@ export function SubmissionProgress({
         if (!response.ok || !("state" in result)) {
           const message =
             "message" in result && result.message
-              ? result.message
-              : "Submission status could not be loaded.";
+              ? locale === "pt-BR"
+                ? t("create.statusFailed")
+                : result.message
+              : t("create.statusFailed");
 
           if (response.status === 401 || response.status === 404) {
             setFatalMessage(message);
@@ -71,9 +75,7 @@ export function SubmissionProgress({
           return;
         }
 
-        setConnectionMessage(
-          "Still processing. Reconnecting to check the latest status…",
-        );
+        setConnectionMessage(t("create.reconnecting"));
         timeout = setTimeout(poll, POLL_INTERVAL_MS * 2);
       }
     }
@@ -84,19 +86,19 @@ export function SubmissionProgress({
       cancelled = true;
       if (timeout) clearTimeout(timeout);
     };
-  }, [submissionId]);
+  }, [locale, submissionId, t]);
 
   if (fatalMessage) {
     return (
       <SubmissionResultCard
         icon={<CircleAlert aria-hidden size={30} />}
-        eyebrow="Submission unavailable"
-        title="We couldn't load this submission."
+        eyebrow={t("create.unavailable")}
+        title={t("create.couldNotLoad")}
         message={fatalMessage}
         tone="error"
       >
         <Button type="button" variant="outline" onClick={onCreateAnother}>
-          Create another Wavv
+          {t("create.createAnotherWavv")}
         </Button>
       </SubmissionResultCard>
     );
@@ -106,19 +108,19 @@ export function SubmissionProgress({
     return (
       <SubmissionResultCard
         icon={<CheckCircle2 aria-hidden size={30} />}
-        eyebrow="Published"
-        title={`${status.wavv.title} is ready.`}
-        message="Your Wavv now exists and is ready to play or share."
+        eyebrow={t("create.published")}
+        title={t("create.readyTitle", { title: status.wavv.title })}
+        message={t("create.readyMessage")}
         tone="success"
       >
         <Button asChild>
-          <Link href={status.wavv.url}>
-            Open Wavv
+          <Link href={href(status.wavv.url)}>
+            {t("create.openWavv")}
             <ArrowRight aria-hidden size={16} />
           </Link>
         </Button>
         <Button type="button" variant="outline" onClick={onCreateAnother}>
-          Create another
+          {t("create.createAnother")}
         </Button>
       </SubmissionResultCard>
     );
@@ -128,13 +130,17 @@ export function SubmissionProgress({
     return (
       <SubmissionResultCard
         icon={<CircleAlert aria-hidden size={30} />}
-        eyebrow="Processing failed"
-        title={`We couldn't finish ${status.title}.`}
-        message={status.message ?? "Try again or choose another clip."}
+        eyebrow={t("create.processingFailed")}
+        title={t("create.couldNotFinish", { title: status.title })}
+        message={
+          locale === "pt-BR"
+            ? t("create.tryAgain")
+            : (status.message ?? t("create.tryAgain"))
+        }
         tone="error"
       >
         <Button type="button" onClick={onCreateAnother}>
-          Try another clip
+          {t("create.tryAnother")}
         </Button>
       </SubmissionResultCard>
     );
@@ -155,7 +161,9 @@ export function SubmissionProgress({
           />
         </span>
         <div className="min-w-0">
-          <p className="text-primary text-sm font-black">Creating your Wavv</p>
+          <p className="text-primary text-sm font-black">
+            {t("create.creating")}
+          </p>
           <h2
             id="submission-progress-title"
             className="text-card-foreground mt-1 text-2xl font-black tracking-normal"
@@ -163,7 +171,7 @@ export function SubmissionProgress({
             {status.title}
           </h2>
           <p className="text-muted-foreground mt-2 text-sm font-semibold">
-            Keep this page open. It will update as soon as your Wavv is ready.
+            {t("create.keepOpen")}
           </p>
         </div>
       </div>

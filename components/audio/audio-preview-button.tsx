@@ -4,6 +4,7 @@ import { Pause, Play } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { useAudioController } from "@/components/audio/audio-provider";
+import { useI18n } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -22,6 +23,7 @@ export function AudioPreviewButton({
   className,
   iconSize = 22,
 }: AudioPreviewButtonProps) {
+  const { t } = useI18n();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const { activeId, requestPlay, pause, stop } = useAudioController();
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +45,9 @@ export function AudioPreviewButton({
       await requestPlay(id, audioRef.current);
     } catch (playError) {
       setError(
-        playError instanceof Error ? playError.message : "Playback failed.",
+        playError instanceof Error
+          ? playError.message
+          : t("audio.playbackFailed"),
       );
     }
   }
@@ -54,7 +58,7 @@ export function AudioPreviewButton({
         type="button"
         size="icon"
         onClick={toggle}
-        aria-label={isPlaying ? `Pause ${title}` : `Play ${title}`}
+        aria-label={t(isPlaying ? "audio.pause" : "audio.play", { title })}
         className={cn(
           "h-14 w-14 bg-white text-[#ec4b36] shadow-lg ring-1 ring-black/5 hover:bg-[#fff8f2]",
           className,

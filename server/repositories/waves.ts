@@ -9,7 +9,9 @@ import {
 import { prisma } from "@/lib/db/prisma";
 import { databaseCacheNamespace } from "@/lib/env/runtime-isolation";
 import { serverEnv } from "@/lib/env/server";
+import type { Locale } from "@/lib/i18n/config";
 import { publicTagNames } from "@/lib/tag-provenance";
+import { localizedTagName } from "@/lib/tags/catalog";
 import type { WavvSearchResult } from "@/lib/waves/types";
 
 const WAVV_CACHE_NAMESPACE = databaseCacheNamespace({
@@ -80,9 +82,15 @@ export async function getHomepageWavvs() {
   return getCachedHomepageWavvs();
 }
 
-async function findWavvBySlug(slug: string) {
+async function findWavvBySlug(slug: string, locale: Locale) {
   if (!prisma) {
-    return getDemoWavvBySlug(slug);
+    const wave = getDemoWavvBySlug(slug);
+    return wave
+      ? {
+          ...wave,
+          tags: wave.tags.map((tag) => localizedTagName(tag, locale)),
+        }
+      : undefined;
   }
 
   const wave = await prisma.wavv.findFirst({
@@ -126,17 +134,17 @@ async function findWavvBySlug(slug: string) {
     slug: wave.slug,
     title: wave.title,
     description: wave.description ?? undefined,
-    tags: publicTagNames(wave.tags),
+    tags: publicTagNames(wave.tags, locale),
     imageUrl: wave.imageKey ? `/media/${wave.imageKey}` : undefined,
     audioUrl: `/media/${wave.audioKey}`,
     videoUrl: wave.videoKey ? `/media/${wave.videoKey}` : undefined,
   };
 }
 
-export const getWavvBySlug = cache(async (slug: string) =>
+export const getWavvBySlug = cache(async (slug: string, locale: Locale) =>
   unstable_cache(
-    () => findWavvBySlug(slug),
-    ["wavv-detail", WAVV_CACHE_NAMESPACE, slug],
+    () => findWavvBySlug(slug, locale),
+    ["wavv-detail", WAVV_CACHE_NAMESPACE, slug, locale],
     {
       tags: [wavvDetailCacheTag(slug)],
     },

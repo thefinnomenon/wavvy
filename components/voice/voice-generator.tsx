@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, LoaderCircle, Share2, Sparkles } from "lucide-react";
 
+import { useI18n } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MAX_VOICE_MESSAGE_CHARACTERS } from "@/lib/voice/validation";
@@ -12,16 +13,21 @@ type GeneratedAudio = {
   url: string;
 };
 
-async function readGenerationError(response: Response) {
+async function readGenerationError(
+  response: Response,
+  fallback: string,
+  useFallback: boolean,
+) {
   try {
     const payload = (await response.json()) as { error?: string };
-    return payload.error ?? "Voice generation failed.";
+    return useFallback ? fallback : (payload.error ?? fallback);
   } catch {
-    return "Voice generation failed.";
+    return fallback;
   }
 }
 
 export function VoiceGenerator() {
+  const { locale, t } = useI18n();
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [generatedAudio, setGeneratedAudio] = useState<GeneratedAudio | null>(
@@ -49,7 +55,13 @@ export function VoiceGenerator() {
       });
 
       if (!response.ok) {
-        throw new Error(await readGenerationError(response));
+        throw new Error(
+          await readGenerationError(
+            response,
+            t("voice.failed"),
+            locale === "pt-BR",
+          ),
+        );
       }
 
       const blob = await response.blob();
@@ -69,7 +81,7 @@ export function VoiceGenerator() {
       setError(
         generationError instanceof Error
           ? generationError.message
-          : "Voice generation failed.",
+          : t("voice.failed"),
       );
     } finally {
       setIsGenerating(false);
@@ -86,7 +98,7 @@ export function VoiceGenerator() {
     });
 
     if (!navigator.share || !navigator.canShare?.({ files: [file] })) {
-      setError("Native file sharing is unavailable. Download the MP3 instead.");
+      setError(t("voice.shareUnavailable"));
       return;
     }
 
@@ -100,7 +112,7 @@ export function VoiceGenerator() {
         return;
       }
 
-      setError("Sharing failed. Download the MP3 instead.");
+      setError(t("voice.shareFailed"));
     }
   }
 
@@ -111,7 +123,7 @@ export function VoiceGenerator() {
       className="border-border bg-card grid gap-5 rounded-3xl border p-5 shadow-sm sm:p-7"
     >
       <label className="text-card-foreground grid gap-2 text-sm font-bold">
-        Reference voice
+        {t("voice.reference")}
         <Input
           name="referenceAudio"
           type="file"
@@ -120,22 +132,22 @@ export function VoiceGenerator() {
           className="file:bg-muted file:mr-3 file:rounded-full file:border-0 file:px-3 file:py-2 file:font-bold"
         />
         <span className="text-muted-foreground font-normal">
-          Use 20–60 seconds of clean, single-speaker audio. Maximum 8 MB.
+          {t("voice.referenceHelp")}
         </span>
       </label>
 
       <label className="text-card-foreground grid gap-2 text-sm font-bold">
-        Message
+        {t("voice.message")}
         <textarea
           name="text"
           required
           maxLength={MAX_VOICE_MESSAGE_CHARACTERS}
           rows={4}
-          placeholder="You have to study. The exam is tomorrow!"
+          placeholder={t("voice.placeholder")}
           className="border-input bg-card text-card-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-primary/20 w-full resize-none rounded-2xl border px-4 py-3 text-base shadow-sm outline-none focus:ring-2"
         />
         <span className="text-muted-foreground font-normal">
-          Up to {MAX_VOICE_MESSAGE_CHARACTERS} characters.
+          {t("voice.maxCharacters", { count: MAX_VOICE_MESSAGE_CHARACTERS })}
         </span>
       </label>
 
@@ -147,10 +159,7 @@ export function VoiceGenerator() {
           required
           className="mt-1 h-4 w-4 accent-[#ec4b36]"
         />
-        <span>
-          I am the speaker in this recording or have documented permission to
-          clone and use this voice.
-        </span>
+        <span>{t("voice.consent")}</span>
       </label>
 
       <Button type="submit" disabled={isGenerating}>
@@ -159,7 +168,7 @@ export function VoiceGenerator() {
         ) : (
           <Sparkles className="h-4 w-4" />
         )}
-        {isGenerating ? "Generating…" : "Generate message"}
+        {isGenerating ? t("voice.generating") : t("voice.generate")}
       </Button>
 
       {error ? (
@@ -170,25 +179,22 @@ export function VoiceGenerator() {
 
       {generatedAudio ? (
         <section className="border-border bg-background grid gap-4 rounded-2xl border p-4">
-          <p className="text-card-foreground font-black">
-            Your private message
-          </p>
+          <p className="text-card-foreground font-black">{t("voice.result")}</p>
           <audio controls src={generatedAudio.url} className="w-full" />
           <div className="grid grid-cols-2 gap-3">
             <Button type="button" onClick={handleShare}>
               <Share2 className="h-4 w-4" />
-              Share
+              {t("share.button")}
             </Button>
             <Button variant="outline" asChild>
               <a href={generatedAudio.url} download="wavvy-voice-message.mp3">
                 <Download className="h-4 w-4" />
-                Download
+                {t("voice.download")}
               </a>
             </Button>
           </div>
           <p className="text-muted-foreground text-xs leading-5">
-            Wavvy does not publish the audio. The temporary Fish voice is
-            deleted after generation.
+            {t("voice.privateNote")}
           </p>
         </section>
       ) : null}

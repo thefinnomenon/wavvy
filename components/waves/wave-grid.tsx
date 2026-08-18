@@ -1,4 +1,7 @@
+"use client";
+
 import { WavvCard } from "@/components/waves/wave-card";
+import { useI18n } from "@/components/i18n/locale-provider";
 import type { WavvCardData } from "@/lib/waves/types";
 
 type WavvGridProps = {
@@ -6,13 +9,13 @@ type WavvGridProps = {
 };
 
 export function WavvGrid({ waves }: WavvGridProps) {
+  const { t } = useI18n();
+
   if (waves.length === 0) {
     return (
       <div className="rounded-[8px] border border-dashed border-[#d8cec0] bg-white p-8 text-center">
-        <p className="text-lg font-black text-[#2f2c28]">No Wavvs found.</p>
-        <p className="mt-2 text-sm text-[#635c54]">
-          Try “nao e possivel”, “receba”, or “I’ll be back”.
-        </p>
+        <p className="text-lg font-black text-[#2f2c28]">{t("search.empty")}</p>
+        <p className="mt-2 text-sm text-[#635c54]">{t("search.try")}</p>
       </div>
     );
   }

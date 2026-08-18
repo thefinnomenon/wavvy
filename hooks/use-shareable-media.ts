@@ -2,6 +2,9 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
+import { useI18n } from "@/components/i18n/locale-provider";
+import type { Locale } from "@/lib/i18n/config";
+import { translate, type TranslationKey } from "@/lib/i18n/dictionaries";
 import {
   formatShareError,
   getShareCapabilityDecision,
@@ -37,6 +40,7 @@ export function useShareableMedia({
   audioUrl,
   videoUrl,
 }: ShareableMediaOptions) {
+  const { locale, t } = useI18n();
   const [audio, setAudio] = useState<MediaLoadState>(loadingState);
   const [video, setVideo] = useState<MediaLoadState>(loadingState);
   const [lastShareError, setLastShareError] = useState<string | null>(null);
@@ -58,10 +62,10 @@ export function useShareableMedia({
 
   const capabilities = useMemo(() => {
     return {
-      audio: getCapability(audio, browserReady),
-      video: getCapability(effectiveVideo, browserReady),
+      audio: getCapability(audio, browserReady, locale),
+      video: getCapability(effectiveVideo, browserReady, locale),
     };
-  }, [audio, browserReady, effectiveVideo]);
+  }, [audio, browserReady, effectiveVideo, locale]);
 
   async function share(kind: MediaKind) {
     setLastShareError(null);
@@ -78,7 +82,9 @@ export function useShareableMedia({
 
     try {
       await shareFile(state.file);
-      setLastShareStatus(`${kind === "audio" ? "Audio" : "Video"} shared.`);
+      setLastShareStatus(
+        t(kind === "audio" ? "share.audioShared" : "share.videoShared"),
+      );
     } catch (error) {
       if (isShareDismissalError(error)) {
         return;
@@ -124,20 +130,23 @@ async function preload(kind: MediaKind, url: string): Promise<MediaLoadState> {
 function getCapability(
   state: MediaLoadState,
   browserReady: boolean,
+  locale: Locale,
 ): ShareCapabilityDecision & {
   canShareResult: boolean | null;
   hasShare: boolean;
   hasCanShare: boolean;
 } {
   if (!browserReady || typeof navigator === "undefined") {
+    const decision = getShareCapabilityDecision({
+      hasShare: false,
+      hasCanShare: false,
+      canShareResult: null,
+      hasFile: Boolean(state.file),
+      status: state.status,
+    });
     return {
-      ...getShareCapabilityDecision({
-        hasShare: false,
-        hasCanShare: false,
-        canShareResult: null,
-        hasFile: Boolean(state.file),
-        status: state.status,
-      }),
+      ...decision,
+      reason: localizeCapabilityReason(decision.reason, locale),
       canShareResult: null,
       hasShare: false,
       hasCanShare: false,
@@ -153,18 +162,34 @@ function getCapability(
         })
       : null;
 
+  const decision = getShareCapabilityDecision({
+    hasShare,
+    hasCanShare,
+    canShareResult,
+    hasFile: Boolean(state.file),
+    status: state.status,
+  });
+
   return {
-    ...getShareCapabilityDecision({
-      hasShare,
-      hasCanShare,
-      canShareResult,
-      hasFile: Boolean(state.file),
-      status: state.status,
-    }),
+    ...decision,
+    reason: localizeCapabilityReason(decision.reason, locale),
     canShareResult,
     hasShare,
     hasCanShare,
   };
+}
+
+const capabilityReasonKeys: Partial<Record<string, TranslationKey>> = {
+  "Media file is unavailable.": "share.unavailable",
+  "Media file is still preloading.": "share.loading",
+  "Media file is not ready.": "share.notReady",
+  "The browser rejected this file type for native sharing.":
+    "share.unsupported",
+};
+
+function localizeCapabilityReason(reason: string, locale: Locale) {
+  const key = capabilityReasonKeys[reason];
+  return key ? translate(locale, key) : reason;
 }
 
 function useBrowserReady() {

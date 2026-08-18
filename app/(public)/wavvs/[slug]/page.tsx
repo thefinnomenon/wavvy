@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { SiteHeader } from "@/components/layout/site-header";
 import { WavvDetail } from "@/components/waves/wave-detail";
+import { getServerTranslator } from "@/lib/i18n/server";
 import { getWavvBySlug } from "@/server/repositories/waves";
 
 type WavvPageProps = {
@@ -11,30 +12,27 @@ type WavvPageProps = {
   }>;
 };
 
-export const revalidate = false;
-
-export function generateStaticParams() {
-  return [];
-}
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,
 }: WavvPageProps): Promise<Metadata> {
+  const { locale, t } = await getServerTranslator();
   const { slug } = await params;
-  const wave = await getWavvBySlug(slug);
+  const wave = await getWavvBySlug(slug, locale);
 
   if (!wave) {
     return {
-      title: "Wavv not found | Wavvy",
+      title: t("wavv.notFound"),
     };
   }
 
   return {
     title: `${wave.title} | Wavvy`,
-    description: wave.description ?? "Share this Wavv.",
+    description: wave.description ?? t("wavv.shareDescription"),
     openGraph: {
       title: `${wave.title} | Wavvy`,
-      description: wave.description ?? "Share this Wavv.",
+      description: wave.description ?? t("wavv.shareDescription"),
       type: "music.song",
       images: wave.imageUrl ? [wave.imageUrl] : undefined,
     },
@@ -42,8 +40,9 @@ export async function generateMetadata({
 }
 
 export default async function WavvPage({ params }: WavvPageProps) {
+  const { locale } = await getServerTranslator();
   const { slug } = await params;
-  const wave = await getWavvBySlug(slug);
+  const wave = await getWavvBySlug(slug, locale);
 
   if (!wave) {
     notFound();

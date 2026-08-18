@@ -3,6 +3,10 @@ import { Prisma } from "@prisma/client";
 import { demoWavvs } from "@/data/demo-waves";
 import { normalizeSearch, searchMatches } from "@/lib/normalize-search";
 import { prisma } from "@/lib/db/prisma";
+import {
+  equivalentTagNormalizedNames,
+  tagSearchTerms,
+} from "@/lib/tags/catalog";
 import type { Wavv, WavvSearchResult } from "@/lib/waves/types";
 
 export type WavvSearchInput = {
@@ -124,6 +128,12 @@ async function searchDatabaseWavvsHybrid(input: {
   const vector = `[${embedding.join(",")}]`;
   const containsQuery = `%${input.query}%`;
   const containsNormalizedQuery = `%${input.normalizedQuery}%`;
+  const equivalentTagNames = equivalentTagNormalizedNames(
+    input.normalizedQuery,
+  );
+  const equivalentTagFilter = equivalentTagNames.length
+    ? Prisma.sql`OR tag."normalizedName" IN (${Prisma.join(equivalentTagNames)})`
+    : Prisma.empty;
   const categoryFilter = input.categorySlug
     ? Prisma.sql`AND category."slug" = ${input.categorySlug}`
     : Prisma.empty;
@@ -182,7 +192,10 @@ async function searchDatabaseWavvsHybrid(input: {
             FROM "WavvTag" wavv_tag
             JOIN "Tag" tag ON tag."id" = wavv_tag."tagId"
             WHERE wavv_tag."wavvId" = wavv."id"
-              AND tag."normalizedName" ILIKE ${containsNormalizedQuery}
+              AND (
+                tag."normalizedName" ILIKE ${containsNormalizedQuery}
+                ${equivalentTagFilter}
+              )
           ) THEN 0.12
           ELSE 0
         END AS "lexicalScore"
@@ -214,7 +227,10 @@ async function searchDatabaseWavvsHybrid(input: {
             FROM "WavvTag" wavv_tag
             JOIN "Tag" tag ON tag."id" = wavv_tag."tagId"
             WHERE wavv_tag."wavvId" = wavv."id"
-              AND tag."normalizedName" ILIKE ${containsNormalizedQuery}
+              AND (
+                tag."normalizedName" ILIKE ${containsNormalizedQuery}
+                ${equivalentTagFilter}
+              )
           )
         )
     ),
@@ -298,6 +314,7 @@ async function searchDatabaseWavvsLexical(input: {
   }
 
   const { query, normalizedQuery, categorySlug, cursor, limit } = input;
+  const equivalentTagNames = equivalentTagNormalizedNames(normalizedQuery);
   const where: Prisma.WavvWhereInput = {
     status: "PUBLISHED",
     ...(categorySlug
@@ -321,10 +338,23 @@ async function searchDatabaseWavvsLexical(input: {
               tags: {
                 some: {
                   tag: {
-                    normalizedName: {
-                      contains: normalizedQuery,
-                      mode: "insensitive",
-                    },
+                    OR: [
+                      {
+                        normalizedName: {
+                          contains: normalizedQuery,
+                          mode: "insensitive",
+                        },
+                      },
+                      ...(equivalentTagNames.length
+                        ? [
+                            {
+                              normalizedName: {
+                                in: equivalentTagNames,
+                              },
+                            },
+                          ]
+                        : []),
+                    ],
                   },
                 },
               },
@@ -403,7 +433,7 @@ export function getWavvSearchValues(wave: Wavv) {
     wave.speakerName ?? "",
     wave.sourceName ?? "",
     wave.sourceUrl ?? "",
-    ...wave.tags,
+    ...wave.tags.flatMap(tagSearchTerms),
     ...wave.searchAliases,
     ...wave.situations,
   ];
