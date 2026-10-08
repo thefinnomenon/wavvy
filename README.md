@@ -139,7 +139,7 @@ Postgres setup needs a different container-visible connection string, set
 
 In production, Wavvy creates one `PROCESS_SUBMISSION` database job and enqueues
 an authenticated Cloud Task. The task invokes a private Cloud Run service that
-keeps one minimum instance warm and processes exactly that submission:
+scales to zero when idle and processes exactly that submission:
 
 - `CLOUD_RUN_PROCESSING_ENABLED` (optional locally; production enables by
   default)
@@ -152,11 +152,13 @@ keeps one minimum instance warm and processes exactly that submission:
 - `GOOGLE_CLOUD_SERVICE_ACCOUNT_JSON` when not running with Google Application
   Default Credentials
 
-The production service is configured with request-based billing, one minimum
-instance, concurrency one, a 900-second request timeout, and private IAM-only
+The production service is configured with request-based billing, no minimum
+instances, concurrency one, a 900-second request timeout, and private IAM-only
 access. Cloud Tasks signs each request with the configured invoker service
-account. The legacy `CLOUD_RUN_PROCESSING_JOB_NAME` path remains as a rollback
-fallback when the service variables are absent.
+account. Scaling to zero avoids idle-instance charges but can add cold-start
+latency to the first submission after an idle period. The legacy
+`CLOUD_RUN_PROCESSING_JOB_NAME` path remains as a rollback fallback when the
+service variables are absent.
 
 Create or update the Cloud Run service from the worker image:
 
@@ -165,7 +167,7 @@ gcloud run deploy wavvy-process-submission-service \
   --image "$IMAGE_URL" \
   --region "$REGION" \
   --concurrency 1 \
-  --min 1 \
+  --min 0 \
   --max 2 \
   --timeout 900 \
   --no-allow-unauthenticated \
