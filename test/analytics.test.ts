@@ -43,6 +43,19 @@ describe("analytics boundaries", () => {
       events: [{ id: context.visitorId, name: "page_view", path: "/" }],
     };
     expect(analyticsRequestSchema.safeParse(valid).success).toBe(true);
+    for (const name of [
+      "media_request",
+      "share_handoff",
+      "share_canceled",
+      "share_failed",
+    ]) {
+      expect(
+        analyticsRequestSchema.safeParse({
+          ...valid,
+          events: [{ ...valid.events[0], name }],
+        }).success,
+      ).toBe(false);
+    }
     expect(
       analyticsRequestSchema.safeParse({ ...valid, userId: "someone-else" })
         .success,

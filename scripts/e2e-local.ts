@@ -159,7 +159,6 @@ async function main() {
   );
   await event("audio_play", wavvId, cookie);
   await event("share_clicked", wavvId, cookie);
-  await event("share_handoff", wavvId, cookie);
   const share = await prisma.analyticsEvent.findFirstOrThrow({
     where: { visitorId, name: "share_clicked" },
     select: { userId: true, wavvId: true },
@@ -301,7 +300,7 @@ async function main() {
   });
   assert.equal(dashboard.status, 200);
   const html = await dashboard.text();
-  assert(html.includes("Browser handoffs") && html.includes(prefix));
+  assert(html.includes("Share clicks") && html.includes(prefix));
   const filtered = await request(`/admin?user=${userId}`, {
     headers: { cookie: adminCookie },
   });

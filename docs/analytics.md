@@ -8,17 +8,18 @@ outcomes use current database records and can include older submissions.
 ## What is measured
 
 - Browser visitors, sessions, page views, searches and plays.
-- Share button clicks, browser handoffs, cancellations and errors, associated
+- Share button clicks, associated
   with the Wavv and the authenticated user at event ingestion.
 - Ordered visit → play → share funnels by session.
 - Ordered visit → Create click → authenticated editor entry by session.
 - Ordered creation → source → details → submit → queued funnels by attempt.
 - Preview/upload errors and server submission statuses.
 
-A successful Web Share promise is labeled **browser handoff**, not delivery.
-It does not prove that the recipient received or listened to an audio file.
-Recipient clicks cannot be attributed when only the MP3 is shared. Link sharing
-with an explicit referral token would be a separate feature.
+Sharing analytics only count Share button clicks, attributed to the sound and
+signed-in user. The native Web Share API does not expose the selected destination
+app or recipient. Clicks do not prove delivery or recipient playback. Media
+requests are not recorded: cached playback and native file forwarding do not
+provide a useful measure of sharing reach.
 
 Anonymous visitors get a random browser identifier in localStorage. Sessions
 use sessionStorage, expiring after 30 minutes of inactivity. Disabled storage,
@@ -70,13 +71,13 @@ local magic-link sign-in, 35-item search pagination, analytics attribution and
 validation, an audio upload, the real OpenAI worker, and protected dashboard
 reads. It creates and cleans up its own records. `WAVVY_E2E_AUDIO_FILE` optionally
 supplies a speech fixture to exercise semantic metadata and embeddings too.
-Native share outcomes are simulated in this script and require a real phone
-for end-to-end validation. Downloader tests fetch media bytes, not just URLs:
+Share clicks are simulated in this script; native file delivery requires a real
+phone for end-to-end validation. Downloader tests fetch media bytes, not just URLs:
 `npm run test:downloads:live`.
 
 ## Query and cache behavior
 
-The dashboard runs eight bounded aggregate/list queries, with a 7/30/90-day
+The dashboard runs seven bounded aggregate/list queries, with a 7/30/90-day
 window, top-20 users/sounds and the latest 50 share events. Event ingestion uses
 a visitor rate-limit count, session lookup, an optional sound existence lookup,
 and one deduplicated batch insert. Event indexes cover date, visitor, session,
@@ -88,21 +89,3 @@ an ID tie-breaker. Search pages are not shared-cached; existing semantic query
 embeddings keep their one-day cache. Existing public homepage/detail caches are
 invalidated by admin changes. Concurrent catalog changes can affect pagination;
 the client removes repeated IDs when appending results.
-
-## Sharing metrics
-
-Share-button clicks are the primary metric, grouped by user and sound. Successful
-audio GET requests on `/media` provide a secondary referrer breakdown. Known
-first-party hosts and admin-cookie requests are excluded. Missing, malformed or
-non-HTTP referrers are classified as unknown, never automatically external. Only
-the external hostname is stored, with no full URL, IP, user agent or media key.
-This server-only event cannot be submitted through the client analytics API.
-
-The referrer report is global even when the user filter is selected: a media
-request does not identify the sharer. Its additional indexed aggregate query
-returns at most 21 source groups in the selected period. HEAD requests, covers
-and failed responses are not recorded; successful partial audio GETs are.
-Counts represent requests accepted by the route, not completed transfers or
-listens. Range retries, bots and downloads can inflate them. Caches and native
-file forwarding hide subsequent playback. Recording runs after the response
-and failures are logged without blocking media delivery.

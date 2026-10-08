@@ -103,29 +103,6 @@ export default async function AdminPage({
         ))}
       </div>
       <section className="grid gap-3">
-        <h2 className="text-xl font-black">Media requests by referrer</h2>
-        <p className="text-muted-foreground text-sm">
-          Secondary metric across all users. Successful audio GET requests with
-          an external referrer, plus requests with an unknown source. Our domain
-          and admin requests are excluded. Range requests, bots and downloads
-          can increase counts; cached playback and forwarded files may generate
-          none. These are requests, not recipient listens. Showing the top 21
-          sources.
-        </p>
-        <Table headings={["Source", "Requests"]}>
-          {data.mediaRequests.map((row) => (
-            <tr key={`${row.source}-${row.host ?? "unknown"}`}>
-              <td>
-                {row.source === "unknown"
-                  ? "Unknown (no usable referrer)"
-                  : row.host}
-              </td>
-              <td>{Number(row.requests)}</td>
-            </tr>
-          ))}
-        </Table>
-      </section>
-      <section className="grid gap-3">
         <h2 className="text-xl font-black">Submission outcomes</h2>
         <p className="text-muted-foreground text-sm">
           Current server status of submissions created in this period, including
@@ -155,10 +132,10 @@ export default async function AdminPage({
         <h2 className="text-xl font-black">Shares by user</h2>
         <p className="text-muted-foreground text-sm">
           Signed-in activity is attributed to the account. Anonymous shares are
-          grouped together. A browser handoff is not proof of delivery or a
-          recipient listen.
+          grouped together. Clicks open the native share sheet; its selected app
+          and recipient are not available to Wavvy.
         </p>
-        <Table headings={["User", "Clicks", "Handoffs", "Canceled", "Errors"]}>
+        <Table headings={["User", "Share clicks"]}>
           {data.people.map((person) => (
             <tr key={person.userId ?? "anonymous"}>
               <td>
@@ -174,16 +151,13 @@ export default async function AdminPage({
                 )}
               </td>
               <td>{Number(person.clicks)}</td>
-              <td>{Number(person.handoffs)}</td>
-              <td>{Number(person.canceled)}</td>
-              <td>{Number(person.failed)}</td>
             </tr>
           ))}
         </Table>
       </section>
       <section className="grid gap-3">
         <h2 className="text-xl font-black">Most shared sounds</h2>
-        <Table headings={["Sound", "Clicks", "Handoffs"]}>
+        <Table headings={["Sound", "Share clicks"]}>
           {data.sounds.map((sound, index) => (
             <tr key={sound.wavvId ?? index}>
               <td>
@@ -196,14 +170,13 @@ export default async function AdminPage({
                 )}
               </td>
               <td>{Number(sound.clicks)}</td>
-              <td>{Number(sound.handoffs)}</td>
             </tr>
           ))}
         </Table>
       </section>
       <section className="grid gap-3">
         <h2 className="text-xl font-black">Recent share activity</h2>
-        <Table headings={["Time (UTC)", "User", "Sound", "Event"]}>
+        <Table headings={["Time (UTC)", "User", "Sound"]}>
           {data.shares.map((event) => (
             <tr key={event.id}>
               <td className="whitespace-nowrap">
@@ -219,7 +192,6 @@ export default async function AdminPage({
                 )}
               </td>
               <td>{event.wavv?.title ?? "Deleted Wavv"}</td>
-              <td>{event.name.replace("share_", "").replaceAll("_", " ")}</td>
             </tr>
           ))}
         </Table>

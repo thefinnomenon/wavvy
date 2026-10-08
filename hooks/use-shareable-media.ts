@@ -86,18 +86,15 @@ export function useShareableMedia({
     try {
       if (wavvId) track("share_clicked", { wavvId });
       await shareFile(state.file);
-      if (wavvId) track("share_handoff", { wavvId });
       setLastShareStatus(
         t(kind === "audio" ? "share.audioShared" : "share.videoShared"),
       );
     } catch (error) {
       if (isShareDismissalError(error)) {
-        if (wavvId) track("share_canceled", { wavvId });
         return;
       }
 
       const formatted = formatShareError(error);
-      if (wavvId) track("share_failed", { wavvId });
       setLastShareError(formatted);
       throw error;
     }
