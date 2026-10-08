@@ -2,7 +2,7 @@
 
 Wavvy is a searchable and shareable library of short reaction audio items called
 Wavvs. The MVP lets visitors browse, search, preview, download, and share Wavvs
-as audio or video files. Authenticated users can create upload and link
+as audio files. Authenticated users can create upload and link
 submissions, and reviewers/admins have protected internal tool routes.
 
 ## Stack
@@ -319,7 +319,7 @@ and configure R2 public/private access. `NEXT_PUBLIC_APP_URL` and
 - URL-backed `/search?q=...`
 - `/wavvs/[slug]` detail pages with Open Graph metadata
 - One-at-a-time audio playback controller
-- Separate Share Audio and Share as Video buttons
+- Audio sharing through the native share sheet
 - Download fallbacks and Copy Link
 - Browser share diagnostics
 - Prisma schema and client generation
@@ -346,10 +346,8 @@ and configure R2 public/private access. `NEXT_PUBLIC_APP_URL` and
 These are structured but not faked as complete:
 
 - Soundboard download execution
-- Transcription
-- AI metadata provider calls
-- Admin CRUD and publishing actions
-- Analytics persistence or PostHog integration
+- Full soundboard import management UI
+- Category and tag management screens
 
 The data model and service contracts are present so these can be implemented
 without restructuring the app.
@@ -368,6 +366,15 @@ with `generatedWavvMetadataSchema` before saving it.
 
 ## Internal review tools
 
-Admin routes live under `/admin`. They require a `REVIEWER` or `ADMIN` role via
-`lib/auth/permissions.ts`. Current pages are scaffolds for review queues,
-imports, categories, tags, jobs, and metadata workflows.
+Admin routes live under `/admin` and require the configured admin password.
+The navigation focuses on analytics, Wavv management, and uploads.
+
+## Analytics and management
+
+The admin dashboard now records visits, plays, sharing outcomes, and creation
+funnels. Admins can search, edit, publish/archive, and delete Wavvs. Public search
+loads subsequent pages automatically and has a keyboard-accessible Load more
+fallback. Sharing is audio-only; voice generation remains hidden by default.
+See [analytics setup and verification](docs/analytics.md) for the database
+migration, required production admin password, tracking limits, and local E2E
+commands.

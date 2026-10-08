@@ -6,6 +6,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { Save, Trash2, TriangleAlert } from "lucide-react";
 
 import { removeAccountWavv, saveAccountWavv } from "@/app/account/actions";
+import { removeAdminWavv, saveAdminWavv } from "@/app/admin/wavvs/actions";
 import type { AccountWavvActionState } from "@/app/account/actions";
 import { useI18n } from "@/components/i18n/locale-provider";
 import { Badge } from "@/components/ui/badge";
@@ -104,12 +105,14 @@ export function AccountWavvs({
   );
 }
 
-function AccountWavvEditor({
+export function AccountWavvEditor({
   wavv,
   eagerImage,
+  admin = false,
 }: {
   wavv: AccountWavv;
   eagerImage: boolean;
+  admin?: boolean;
 }) {
   const { locale, t } = useI18n();
   const router = useRouter();
@@ -119,11 +122,11 @@ function AccountWavvEditor({
   const [title, setTitle] = useState(wavv.title);
   const [tags, setTags] = useState(wavv.tags);
   const [saveState, saveAction, isSaving] = useActionState(
-    saveAccountWavv,
+    admin ? saveAdminWavv : saveAccountWavv,
     initialAccountWavvActionState,
   );
   const [deleteState, deleteAction, isDeleting] = useActionState(
-    removeAccountWavv,
+    admin ? removeAdminWavv : removeAccountWavv,
     initialAccountWavvActionState,
   );
 
@@ -154,6 +157,30 @@ function AccountWavvEditor({
         ) : null}
 
         <form id={saveFormId} action={saveAction} className="grid gap-4">
+          {admin ? (
+            <label className="grid gap-2 text-sm font-bold">
+              Status
+              <select
+                name="status"
+                defaultValue={wavv.status}
+                disabled={isSaving || isDeleting}
+                className="border-border bg-card h-10 rounded-md border px-3"
+              >
+                {[
+                  "DRAFT",
+                  "READY_FOR_REVIEW",
+                  "APPROVED",
+                  "PUBLISHED",
+                  "REJECTED",
+                  "ARCHIVED",
+                ].map((status) => (
+                  <option key={status} value={status}>
+                    {status.toLowerCase().replaceAll("_", " ")}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <input type="hidden" name="wavvId" value={wavv.id} />
           <input type="hidden" name="locale" value={locale} />
           <input type="hidden" name="tags" value={tags.join(",")} />

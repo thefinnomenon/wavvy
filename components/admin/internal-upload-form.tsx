@@ -28,6 +28,7 @@ import {
 } from "react";
 import { Range } from "react-range";
 import { useRouter } from "next/navigation";
+import { analyticsHeaders, track } from "@/lib/analytics/client";
 
 import { SubmissionProgress } from "@/components/create/submission-progress";
 import { useI18n } from "@/components/i18n/locale-provider";
@@ -185,6 +186,46 @@ export function InternalUploadForm({
   const submissionTitle =
     suggestedTitle === "Wavv title" ? t("create.untitled") : suggestedTitle;
 
+  const flowRef = useRef<string | null>(null);
+  const trackedSteps = useRef(new Set<string>());
+  useEffect(() => {
+    if (pendingSubmissionId) return;
+    const flowId = (flowRef.current ??= crypto.randomUUID());
+    const record = (
+      name:
+        | "create_started"
+        | "source_selected"
+        | "preview_ready"
+        | "preview_failed"
+        | "trim_confirmed"
+        | "cover_confirmed"
+        | "details_viewed",
+    ) => {
+      if (trackedSteps.current.has(name)) return;
+      trackedSteps.current.add(name);
+      track(name, {
+        flowId,
+        metadata: { source: filePreview ? "file" : "link" },
+      });
+    };
+    record("create_started");
+    if (hasValidSource) record("source_selected");
+    if (linkedPreview || filePreview) record("preview_ready");
+    if (previewState.status === "error") record("preview_failed");
+    if (isTrimConfirmed) record("trim_confirmed");
+    if (isCoverConfirmed) record("cover_confirmed");
+    if (activeStep === "tags") record("details_viewed");
+  }, [
+    activeStep,
+    filePreview,
+    hasValidSource,
+    isCoverConfirmed,
+    isTrimConfirmed,
+    linkedPreview,
+    pendingSubmissionId,
+    previewState.status,
+  ]);
+
   useEffect(() => {
     return () => {
       if (filePreview) {
@@ -206,6 +247,8 @@ export function InternalUploadForm({
   );
 
   const resetSourceSelection = useCallback(() => {
+    flowRef.current = null;
+    trackedSteps.current.clear();
     setFilePreview((current) => {
       if (current) {
         URL.revokeObjectURL(current.url);
@@ -262,6 +305,13 @@ export function InternalUploadForm({
     const file = formData.get("mediaFile");
 
     event.preventDefault();
+    if (isDirectUploading) return;
+    track("submit_clicked", {
+      flowId: flowRef.current ?? undefined,
+      metadata: {
+        source: file instanceof File && file.size > 0 ? "file" : "link",
+      },
+    });
     setIsDirectUploading(true);
 
     if (!(file instanceof File) || file.size <= 0) {
@@ -269,6 +319,10 @@ export function InternalUploadForm({
         const result = await submitSourceUrl(formData);
         handleSubmissionQueued(result);
       } catch (error) {
+        track("upload_failed", {
+          flowId: flowRef.current ?? undefined,
+          metadata: { source: "link" },
+        });
         const message =
           error instanceof Error && locale === "en"
             ? error.message
@@ -285,6 +339,7 @@ export function InternalUploadForm({
       const createResponse = await fetch("/api/uploads", {
         method: "POST",
         headers: {
+          ...analyticsHeaders(flowRef.current ?? undefined),
           "content-type": "application/json",
         },
         body: JSON.stringify({
@@ -311,6 +366,7 @@ export function InternalUploadForm({
       ) {
         const localUploadResponse = await fetch("/api/uploads/local", {
           method: "POST",
+          headers: analyticsHeaders(flowRef.current ?? undefined),
           body: formData,
         });
         const localUploadResult = (await readJsonResponse(
@@ -354,6 +410,7 @@ export function InternalUploadForm({
         `/api/uploads/${uploadIntent.submissionId}/complete`,
         {
           method: "POST",
+          headers: analyticsHeaders(flowRef.current ?? undefined),
         },
       );
       const completeResult = (await completeResponse.json()) as
@@ -371,6 +428,10 @@ export function InternalUploadForm({
 
       handleSubmissionQueued(completeResult);
     } catch (error) {
+      track("upload_failed", {
+        flowId: flowRef.current ?? undefined,
+        metadata: { source: "file" },
+      });
       const message =
         error instanceof Error && locale === "en"
           ? error.message
@@ -385,6 +446,7 @@ export function InternalUploadForm({
     const response = await fetch("/api/source-submissions", {
       method: "POST",
       headers: {
+        ...analyticsHeaders(flowRef.current ?? undefined),
         "content-type": "application/json",
       },
       body: JSON.stringify({

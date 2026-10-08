@@ -28,6 +28,7 @@ describe("source media downloader", () => {
     "VIDEO_DOWNLOAD_API_KEY",
     "SAVENOW_API_KEY",
     "SAVENOW_YOUTUBE_FORMAT",
+    "SAVENOW_POLL_INTERVAL_MS",
     "RAPIDAPI_INSTAGRAM_DOWNLOADER_HOST",
     "RAPIDAPI_TIKTOK_DOWNLOADER_HOST",
     "RAPIDAPI_TIKTOK_FALLBACK_DOWNLOADER_HOST",
@@ -213,10 +214,11 @@ describe("source media downloader", () => {
         });
       }
 
-      expect(requestUrl.pathname).toBe("/api/progress");
+      expect(requestUrl.pathname).toBe("/ajax/progress.php");
       expect(requestUrl.searchParams.get("id")).toBe("job-1");
 
       return Response.json({
+        success: 1,
         progress: 1000,
         download_url: "https://cdn.savenow.example.com/source-360.mp4",
       });
@@ -236,6 +238,95 @@ describe("source media downloader", () => {
       host: "p.savenow.to",
       endpoint: "/ajax/download.php",
     });
+  });
+
+  it("ignores download-page links and waits through unsuccessful pending progress", async () => {
+    process.env.VIDEO_DOWNLOAD_API_KEY = "test-key";
+    process.env.SAVENOW_POLL_INTERVAL_MS = "1";
+    let polls = 0;
+    globalThis.fetch = vi.fn(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/ajax/download.php")
+        return Response.json({
+          success: true,
+          id: "job-2",
+          download: "https://ads.example.com/download",
+          content: "<a href='https://ads.example.com/download'>Download</a>",
+        });
+      expect(url.pathname).toBe("/ajax/progress.php");
+      polls++;
+      if (polls === 1)
+        return Response.json({
+          progress: 500,
+          success: 0,
+          download_url: "https://cdn.example.com/not-ready.mp4",
+        });
+      return Response.json({
+        progress: 1000,
+        success: true,
+        download_url: "https://cdn.example.com/ready.mp4",
+      });
+    });
+    const result = await resolveRapidApiMedia({
+      provider: "youtube",
+      url: "https://youtu.be/test",
+    });
+    expect(result.mediaUrl).toBe("https://cdn.example.com/ready.mp4");
+    expect(polls).toBe(2);
+  });
+
+  it.each([
+    {
+      progress: 1000,
+      success: 0,
+      download_url: "https://cdn.example.com/failed.mp4",
+      text: "Video unavailable",
+    },
+    {
+      progress: 1000,
+      success: 1,
+      download_url: null,
+      message: "No media output",
+    },
+    { progress: 1000, success: 1, download_url: "javascript:alert(1)" },
+  ])(
+    "rejects a terminal response without a confirmed HTTP media URL: %j",
+    async (progress) => {
+      process.env.VIDEO_DOWNLOAD_API_KEY = "test-key";
+      globalThis.fetch = vi.fn(async (input) =>
+        new URL(String(input)).pathname === "/ajax/download.php"
+          ? Response.json({ success: true, id: "job-3" })
+          : Response.json(progress),
+      );
+      await expect(
+        resolveRapidApiMedia({
+          provider: "youtube",
+          url: "https://youtu.be/test",
+        }),
+      ).rejects.toThrow("SaveNow download failed:");
+      expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("rejects redirected API responses and does not expose response bodies", async () => {
+    process.env.VIDEO_DOWNLOAD_API_KEY = "test-secret-key";
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response("test-secret-key", {
+          status: 302,
+          headers: { location: "https://ads.example.com" },
+        }),
+    );
+    await expect(
+      resolveRapidApiMedia({
+        provider: "youtube",
+        url: "https://youtu.be/test",
+      }),
+    ).rejects.toThrow("SaveNow download request failed: HTTP 302.");
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      expect.any(URL),
+      expect.objectContaining({ redirect: "manual" }),
+    );
   });
 
   it("uses Social Media Video Downloader for Facebook URLs", async () => {

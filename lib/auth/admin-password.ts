@@ -7,7 +7,10 @@ const ADMIN_ACCESS_COOKIE = "wavvy_admin_access";
 const DEFAULT_ADMIN_PASSWORD = "password";
 
 export function getAdminPassword() {
-  return serverEnv.ADMIN_PASSWORD ?? DEFAULT_ADMIN_PASSWORD;
+  return (
+    serverEnv.ADMIN_PASSWORD ??
+    (process.env.NODE_ENV === "production" ? undefined : DEFAULT_ADMIN_PASSWORD)
+  );
 }
 
 export function isAdminPasswordEnabled() {
@@ -16,6 +19,7 @@ export function isAdminPasswordEnabled() {
 
 export function validateAdminPassword(password: string) {
   const expected = getAdminPassword();
+  if (!expected) return false;
   const candidateBuffer = Buffer.from(password);
   const expectedBuffer = Buffer.from(expected);
 
@@ -26,12 +30,14 @@ export function validateAdminPassword(password: string) {
 }
 
 export async function hasAdminPasswordAccess() {
+  if (!isAdminPasswordEnabled()) return false;
   const cookieStore = await cookies();
 
   return cookieStore.get(ADMIN_ACCESS_COOKIE)?.value === adminCookieValue();
 }
 
 export function requestHasAdminPasswordAccess(request: Request) {
+  if (!isAdminPasswordEnabled()) return false;
   const cookieHeader = request.headers.get("cookie");
 
   if (!cookieHeader) {
@@ -47,6 +53,8 @@ export function requestHasAdminPasswordAccess(request: Request) {
 }
 
 export async function setAdminPasswordAccess() {
+  if (!isAdminPasswordEnabled())
+    throw new Error("ADMIN_PASSWORD must be configured.");
   const cookieStore = await cookies();
 
   cookieStore.set(ADMIN_ACCESS_COOKIE, adminCookieValue(), {

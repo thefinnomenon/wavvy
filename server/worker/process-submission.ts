@@ -1,3 +1,4 @@
+import { videoDimensionsFromProbe } from "@/lib/media/video-dimensions";
 import { spawn } from "node:child_process";
 import {
   access,
@@ -511,6 +512,19 @@ async function generateThumbnail(context: WorkerContext) {
   const cropY = typeof crop.y === "number" ? crop.y : 0.5;
   const cropSize = typeof crop.size === "number" ? crop.size : undefined;
   const dimensions = await getVideoDimensions(context.sourcePath);
+  if (!dimensions) {
+    await ffmpeg([
+      "-y",
+      "-i",
+      context.sourcePath,
+      "-filter_complex",
+      "aformat=channel_layouts=mono,showwavespic=s=720x720:colors=0xec4b36",
+      "-frames:v",
+      "1",
+      context.thumbnailPath,
+    ]);
+    return;
+  }
   const cropRect = thumbnailCropRect({
     dimensions,
     cropX,
@@ -836,27 +850,7 @@ async function ffprobe(filePath: string) {
 }
 
 async function getVideoDimensions(filePath: string) {
-  const result = jsonObject(await ffprobe(filePath));
-  const streams = Array.isArray(result.streams) ? result.streams : [];
-  const videoStream = streams
-    .map((stream) => jsonObject(stream as Prisma.JsonValue))
-    .find((stream) => stream.codec_type === "video");
-  const width = Number(videoStream?.width);
-  const height = Number(videoStream?.height);
-
-  if (
-    !Number.isFinite(width) ||
-    !Number.isFinite(height) ||
-    width <= 0 ||
-    height <= 0
-  ) {
-    throw new Error("Could not inspect source video dimensions.");
-  }
-
-  return {
-    width,
-    height,
-  };
+  return videoDimensionsFromProbe(await ffprobe(filePath));
 }
 
 async function ffmpeg(args: string[]) {

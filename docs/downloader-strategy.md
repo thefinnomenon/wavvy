@@ -100,3 +100,25 @@ The probe uses the Android InnerTube client, selects progressive 360p MP4
 (`video+audio`), downloads it, and runs `ffprobe` to confirm both audio and
 video streams. When `YOUTUBEI_PROXY_URL` is set, YouTube.js requests are routed
 through the proxy via `undici`.
+
+### SaveNow response handling
+
+YouTube acquisition polls the provider's progress URL, falling back to
+`/ajax/progress.php?id=...`. A response is ready only at progress 1000 with
+`success=1` or `true` and a nonempty HTTP(S) `download_url`. Pending responses can
+have `success=0`. Embedded button links and other URLs in provider metadata are
+never treated as finished media. API redirects and invalid JSON fail explicitly.
+The preview route verifies file signatures instead of trusting a successful
+HTTP response or a content-type header.
+
+On 2026-10-08, the cached Vercel environment contained a different SaveNow key
+from the active credential in the logged-in account dashboard. The cached key
+reported completed jobs but its file URLs redirected into advertising. After
+using the dashboard's active credential, the live YouTube test passed, including
+media fetching. The dashboard specifies the standard host `p.savenow.to`; no
+custom hostname or hostname restriction was required. The local ignored env file
+was updated. The app preview route was also changed to preserve the submitted
+YouTube URL during provider acquisition rather than rewriting Shorts links to
+watch URLs first. The full local preview test fetched a 1.5 MB MP4 with audio
+and video streams. Canonical submission URLs are still used for deduplication.
+Production credentials were not changed or verified.

@@ -47,6 +47,22 @@ describe.skipIf(!runLiveDownloads)(
           expect(resolved.provider).toBe(provider);
           expect(resolved.mediaUrl).toMatch(/^https?:\/\//);
           expect(resolved.filename).toBeTruthy();
+
+          const media = await fetch(resolved.mediaUrl, {
+            headers: { Range: "bytes=0-4095" },
+            signal: AbortSignal.timeout(30_000),
+          });
+          expect(
+            media.ok,
+            `Returned ${provider} media URL must be fetchable`,
+          ).toBe(true);
+          expect(media.headers.get("content-type")).not.toMatch(
+            /text\/html|application\/json/,
+          );
+          const reader = media.body?.getReader();
+          const chunk = await reader?.read();
+          expect(chunk?.value?.byteLength).toBeGreaterThan(0);
+          await reader?.cancel();
         },
       );
     }

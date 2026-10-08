@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { useI18n } from "@/components/i18n/locale-provider";
+import { track } from "@/lib/analytics/client";
 import type { Locale } from "@/lib/i18n/config";
 import { translate, type TranslationKey } from "@/lib/i18n/dictionaries";
 import {
@@ -32,11 +33,13 @@ const idleState: MediaLoadState = {
 };
 
 type ShareableMediaOptions = {
+  wavvId?: string;
   audioUrl: string;
   videoUrl?: string;
 };
 
 export function useShareableMedia({
+  wavvId,
   audioUrl,
   videoUrl,
 }: ShareableMediaOptions) {
@@ -81,16 +84,20 @@ export function useShareableMedia({
     }
 
     try {
+      if (wavvId) track("share_clicked", { wavvId });
       await shareFile(state.file);
+      if (wavvId) track("share_handoff", { wavvId });
       setLastShareStatus(
         t(kind === "audio" ? "share.audioShared" : "share.videoShared"),
       );
     } catch (error) {
       if (isShareDismissalError(error)) {
+        if (wavvId) track("share_canceled", { wavvId });
         return;
       }
 
       const formatted = formatShareError(error);
+      if (wavvId) track("share_failed", { wavvId });
       setLastShareError(formatted);
       throw error;
     }

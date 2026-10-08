@@ -1,3 +1,4 @@
+import { recordQueuedSubmission } from "@/server/services/analytics";
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
@@ -120,6 +121,8 @@ export async function POST(request: Request, context: RouteContext) {
             tags: updated.submittedTags,
           },
         });
+
+  recordQueuedSubmission(request, user.id, updated.id);
 
   revalidatePath("/admin/submissions");
   revalidatePath("/admin/jobs");

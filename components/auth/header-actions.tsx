@@ -8,6 +8,7 @@ import { LanguageSwitcher } from "@/components/i18n/language-switcher";
 import { useI18n } from "@/components/i18n/locale-provider";
 import { authClient } from "@/lib/auth/client";
 import { signInHref } from "@/lib/auth/redirect";
+import { track } from "@/lib/analytics/client";
 
 export function HeaderActions() {
   const { href, t } = useI18n();
@@ -29,7 +30,7 @@ export function HeaderActions() {
     >
       <LanguageSwitcher />
       <Button asChild size="sm">
-        <Link href={createHref}>
+        <Link href={createHref} onClick={() => track("create_clicked")}>
           <Plus aria-hidden="true" size={17} />
           {t("nav.create")}
         </Link>

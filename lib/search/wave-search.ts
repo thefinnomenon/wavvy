@@ -14,6 +14,7 @@ export type WavvSearchInput = {
   categorySlug?: string;
   cursor?: string;
   limit?: number;
+  includeTotal?: boolean;
 };
 
 export async function searchWavvs({
@@ -21,9 +22,16 @@ export async function searchWavvs({
   categorySlug,
   cursor,
   limit = 24,
+  includeTotal = true,
 }: WavvSearchInput): Promise<WavvSearchResult> {
   if (prisma) {
-    return searchDatabaseWavvs({ query, categorySlug, cursor, limit });
+    return searchDatabaseWavvs({
+      query,
+      categorySlug,
+      cursor,
+      limit,
+      includeTotal,
+    });
   }
 
   return searchDemoWavvs({ query, categorySlug, cursor, limit });
@@ -59,8 +67,12 @@ async function searchDatabaseWavvs({
   categorySlug,
   cursor,
   limit = 24,
+  includeTotal = true,
 }: Required<Pick<WavvSearchInput, "query" | "limit">> &
-  Pick<WavvSearchInput, "categorySlug" | "cursor">): Promise<WavvSearchResult> {
+  Pick<
+    WavvSearchInput,
+    "categorySlug" | "cursor" | "includeTotal"
+  >): Promise<WavvSearchResult> {
   if (!prisma) {
     return searchDemoWavvs({ query, categorySlug, cursor, limit });
   }
@@ -75,6 +87,7 @@ async function searchDatabaseWavvs({
         categorySlug,
         cursor,
         limit,
+        includeTotal,
       });
 
       if (semanticResult) {
@@ -93,6 +106,7 @@ async function searchDatabaseWavvs({
     categorySlug,
     cursor,
     limit,
+    includeTotal,
   });
 }
 
@@ -102,6 +116,7 @@ async function searchDatabaseWavvsHybrid(input: {
   categorySlug?: string;
   cursor?: string;
   limit: number;
+  includeTotal?: boolean;
 }): Promise<WavvSearchResult | null> {
   if (!prisma) {
     return null;
@@ -268,7 +283,7 @@ async function searchDatabaseWavvsHybrid(input: {
             scored."createdAt" DESC,
             scored."id"
         ) AS "rank",
-        COUNT(*) OVER () AS total
+        ${input.includeTotal === false ? Prisma.sql`0::bigint` : Prisma.sql`COUNT(*) OVER ()`} AS total
       FROM scored
     )
     SELECT
@@ -308,6 +323,7 @@ async function searchDatabaseWavvsLexical(input: {
   categorySlug?: string;
   cursor?: string;
   limit: number;
+  includeTotal?: boolean;
 }): Promise<WavvSearchResult> {
   if (!prisma) {
     return searchDemoWavvs(input);
@@ -393,6 +409,7 @@ async function searchDatabaseWavvsLexical(input: {
         { isFeatured: "desc" },
         { publishedAt: "desc" },
         { createdAt: "desc" },
+        { id: "desc" },
       ],
       select: {
         id: true,
@@ -403,7 +420,9 @@ async function searchDatabaseWavvsLexical(input: {
         videoKey: true,
       },
     }),
-    prisma.wavv.count({ where }),
+    input.includeTotal === false
+      ? Promise.resolve(0)
+      : prisma.wavv.count({ where }),
   ]);
 
   const hasMore = waves.length > limit;

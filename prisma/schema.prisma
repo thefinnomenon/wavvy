@@ -258,6 +258,7 @@ model Wavv {
 
   @@index([categoryId])
   @@index([uploaderId, createdAt, id])
+  @@index([createdAt, id])
   @@index([status, publishedAt])
   @@index([isFeatured, publishedAt])
   @@index([isTrending, publishedAt])
@@ -350,6 +351,7 @@ model Submission {
   jobs ProcessingJob[]
 
   @@index([userId, status])
+  @@index([createdAt])
   @@index([sourceUrl])
 }
 
@@ -450,12 +452,17 @@ model DuplicateCandidate {
 }
 
 model AnalyticsEvent {
-  id        String   @id @default(cuid())
-  name      String
-  userId    String?
-  wavvId    String?
-  metadata  Json?
-  createdAt DateTime @default(now())
+  id           String   @id @default(cuid())
+  name         String
+  userId       String?
+  wavvId       String?
+  metadata     Json?
+  visitorId    String?
+  sessionId    String?
+  flowId       String?
+  path         String?
+  submissionId String?
+  createdAt    DateTime @default(now())
 
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
   wavv Wavv? @relation(fields: [wavvId], references: [id], onDelete: SetNull)
@@ -463,4 +470,9 @@ model AnalyticsEvent {
   @@index([name, createdAt])
   @@index([wavvId, name])
   @@index([userId, createdAt])
+  @@index([sessionId, createdAt])
+  @@index([visitorId, createdAt])
+  @@index([flowId, createdAt])
+  @@index([submissionId])
+  @@index([createdAt])
 }

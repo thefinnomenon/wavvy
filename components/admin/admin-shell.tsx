@@ -12,13 +12,11 @@ export async function AdminShell({ children }: { children: React.ReactNode }) {
     return (
       <main className="mx-auto grid min-h-screen w-full max-w-md content-center gap-6 px-4 py-10 sm:px-6">
         <div>
-          <p className="text-sm font-black text-[#13ac87]">Internal tools</p>
           <h1 className="text-foreground mt-2 text-4xl font-black tracking-normal">
             Admin password
           </h1>
           <p className="text-muted-foreground mt-3 leading-7">
-            Enter the temporary admin password to use ingestion and review tools
-            without signing in.
+            Enter the admin password to manage Wavvs and view analytics.
           </p>
         </div>
         <form
@@ -44,15 +42,9 @@ export async function AdminShell({ children }: { children: React.ReactNode }) {
     <main className="mx-auto grid min-h-screen w-full max-w-6xl content-start gap-6 px-4 py-8 sm:px-6">
       <nav className="flex flex-wrap items-center gap-2 text-sm font-black">
         {[
-          ["/admin", "Dashboard"],
+          ["/admin", "Analytics"],
           ["/admin/upload", "Upload"],
           ["/admin/wavvs", "Wavvs"],
-          ["/admin/submissions", "Submissions"],
-          ["/admin/imports", "Imports"],
-          ["/admin/review", "Review"],
-          ["/admin/categories", "Categories"],
-          ["/admin/tags", "Tags"],
-          ["/admin/jobs", "Jobs"],
         ].map(([href, label]) => (
           <Link
             key={href}

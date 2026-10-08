@@ -1,6 +1,6 @@
 "use client";
 
-import { Instagram, Share2 } from "lucide-react";
+import { Share2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/components/i18n/locale-provider";
@@ -58,7 +58,6 @@ export function AudioShareButton({
 export function ShareButtons({ media, className }: ShareButtonsProps) {
   const { t } = useI18n();
   const audio = media.capabilities.audio;
-  const video = media.capabilities.video;
 
   async function handleShare(kind: MediaKind) {
     const capability = media.capabilities[kind];
@@ -86,16 +85,6 @@ export function ShareButtons({ media, className }: ShareButtonsProps) {
       >
         <Share2 size={18} />
         {t("share.button")}
-      </Button>
-      <Button
-        type="button"
-        variant="outline"
-        onClick={() => void handleShare("video")}
-        disabled={!video.enabled}
-        title={video.enabled ? t("share.videoTitle") : video.reason}
-      >
-        <Instagram size={18} />
-        Instagram
       </Button>
     </div>
   );

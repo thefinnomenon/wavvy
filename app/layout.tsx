@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 
 import { AudioProvider } from "@/components/audio/audio-provider";
+import { PageTracker } from "@/components/analytics/page-tracker";
 import { LocaleProvider } from "@/components/i18n/locale-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { getAppUrl } from "@/lib/env/server";
@@ -47,6 +48,7 @@ export default async function RootLayout({
     <html lang={locale}>
       <body>
         <LocaleProvider locale={locale}>
+          <PageTracker />
           <AudioProvider>{children}</AudioProvider>
           <Toaster />
         </LocaleProvider>

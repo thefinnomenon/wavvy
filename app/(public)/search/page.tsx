@@ -1,7 +1,7 @@
 import { demoCategories } from "@/data/demo-waves";
 import { SearchForm } from "@/components/search/search-form";
 import { SiteHeader } from "@/components/layout/site-header";
-import { WavvGrid } from "@/components/waves/wave-grid";
+import { SearchResults } from "@/components/search/search-results";
 import { getServerTranslator } from "@/lib/i18n/server";
 import { categoryName } from "@/lib/i18n/dictionaries";
 import { searchWavvs } from "@/lib/search/wave-search";
@@ -17,8 +17,9 @@ type SearchPageProps = {
 export default async function SearchPage({ searchParams }: SearchPageProps) {
   const { locale, t } = await getServerTranslator();
   const params = await searchParams;
+  const query = (params.q ?? "").slice(0, 120);
   const result = await searchWavvs({
-    query: params.q ?? "",
+    query,
     categorySlug: params.category,
     cursor: params.cursor,
   });
@@ -44,7 +45,12 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
               : ""}
           </p>
         </section>
-        <WavvGrid waves={result.waves} />
+        <SearchResults
+          key={`${query}:${params.category ?? ""}:${params.cursor ?? ""}`}
+          initial={result}
+          query={query}
+          category={params.category}
+        />
       </main>
     </>
   );

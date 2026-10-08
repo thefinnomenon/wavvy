@@ -28,8 +28,8 @@ export function WavvCoverCard({
 }: WavvCoverCardProps) {
   const { t } = useI18n();
   const media = useShareableMedia({
+    wavvId: wave.id,
     audioUrl: wave.audioUrl,
-    videoUrl: wave.videoUrl,
   });
 
   return (

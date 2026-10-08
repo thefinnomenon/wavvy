@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 
 import { isR2Configured } from "@/lib/env/server";
 import { mediaStorage } from "@/lib/storage/media-storage";
+import { recordMediaRequest } from "@/server/services/media-analytics";
 
 type MediaRouteContext = {
   params: Promise<{
@@ -12,7 +13,9 @@ type MediaRouteContext = {
 };
 
 export async function GET(request: Request, context: MediaRouteContext) {
-  return serveMedia(request, context, false);
+  const response = await serveMedia(request, context, false);
+  recordMediaRequest(request, response);
+  return response;
 }
 
 export async function HEAD(request: Request, context: MediaRouteContext) {

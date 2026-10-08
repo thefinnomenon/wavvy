@@ -1,3 +1,4 @@
+import { recordQueuedSubmission } from "@/server/services/analytics";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
@@ -188,6 +189,8 @@ export async function POST(request: Request) {
       tags: parsed.data.tags,
     },
   });
+
+  recordQueuedSubmission(request, user.id, submission.id);
 
   revalidatePath("/admin/submissions");
   revalidatePath("/admin/jobs");

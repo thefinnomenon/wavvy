@@ -1,3 +1,4 @@
+import { isPreviewMediaBody } from "@/lib/media/media-signature";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
@@ -66,7 +67,10 @@ export async function POST(request: Request) {
     const acquired = await acquirePreviewSource({
       previewId,
       userId: user.id,
-      sourceUrl,
+      // Preserve the submitted URL for provider acquisition. In particular,
+      // Shorts can resolve successfully while their canonical watch URL fails.
+      // Keep the canonical URL below for submission identity and deduplication.
+      sourceUrl: originalUrl,
       provider,
     });
 
@@ -144,7 +148,9 @@ async function acquirePreviewSource(input: {
 
     if (!isPreviewMediaBody(body, contentType)) {
       errors.push(
-        `${resolved.host}${resolved.endpoint} media URL returned a non-media body.`,
+        resolved.downloader === "savenow"
+          ? "YouTube download is temporarily unavailable: SaveNow returned a webpage instead of media. Try another source or upload the file."
+          : `${resolved.host}${resolved.endpoint} media URL returned a non-media body.`,
       );
       continue;
     }
@@ -253,39 +259,4 @@ function contentTypeFor(filename: string) {
   if (lower.endsWith(".mp4")) return "video/mp4";
 
   return "application/octet-stream";
-}
-
-function isPreviewMediaBody(body: Buffer | Uint8Array, contentType: string) {
-  if (body.byteLength < 12) {
-    return false;
-  }
-
-  const firstBytes = Buffer.from(body.subarray(0, 32));
-  const firstText = firstBytes.toString("utf8").trimStart().toLowerCase();
-
-  if (
-    firstText.startsWith("webvtt") ||
-    firstText.startsWith("<!doctype") ||
-    firstText.startsWith("<html") ||
-    firstText.startsWith("{")
-  ) {
-    return false;
-  }
-
-  if (contentType.startsWith("video/")) {
-    return (
-      firstBytes.subarray(4, 8).toString("ascii") === "ftyp" ||
-      firstBytes.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))
-    );
-  }
-
-  if (contentType.startsWith("audio/")) {
-    return (
-      firstBytes.subarray(4, 8).toString("ascii") === "ftyp" ||
-      firstBytes.subarray(0, 3).toString("ascii") === "ID3" ||
-      (firstBytes[0] === 0xff && (firstBytes[1] & 0xe0) === 0xe0)
-    );
-  }
-
-  return true;
 }

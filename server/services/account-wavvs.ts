@@ -200,8 +200,16 @@ export async function deleteAccountWavv(userId: string, wavvId: string) {
     };
   });
 
+  const failedCleanupCount = await cleanupWavvObjects(
+    wavvId,
+    deleted.objectKeys,
+  );
+  return { slug: deleted.slug, failedCleanupCount };
+}
+
+export async function cleanupWavvObjects(wavvId: string, objectKeys: string[]) {
   const cleanupResults = await Promise.allSettled(
-    deleted.objectKeys.map(deleteStoredObject),
+    objectKeys.map(deleteStoredObject),
   );
   const failedCleanupCount = cleanupResults.filter(
     ({ status }) => status === "rejected",
@@ -214,10 +222,7 @@ export async function deleteAccountWavv(userId: string, wavvId: string) {
     });
   }
 
-  return {
-    slug: deleted.slug,
-    failedCleanupCount,
-  };
+  return failedCleanupCount;
 }
 
 async function deleteStoredObject(key: string) {

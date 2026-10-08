@@ -1,4 +1,5 @@
 import path from "node:path";
+import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 
 import type { MediaProvider } from "@/lib/media/source-adapters";
@@ -294,14 +295,13 @@ async function resolveSaveNowYoutubeMedia(input: {
     download: downloadPayload,
     progress: progressPayload,
   };
-  const candidate = bestSaveNowMediaCandidate(payload);
-  const mediaUrl = candidate?.url;
+  const mediaUrl = completedSaveNowMediaUrl(progressPayload);
 
   if (!mediaUrl) {
     throw new Error("SaveNow did not return a downloadable YouTube MP4 URL.");
   }
 
-  const contentType = candidate.mimeType ?? contentTypeForUrl(mediaUrl);
+  const contentType = "video/mp4";
 
   return {
     provider: input.provider,
@@ -313,10 +313,11 @@ async function resolveSaveNowYoutubeMedia(input: {
     // tags: suggestedTagsFromPayload(payload),
     tags: [],
     contentType,
-    sizeBytes: candidate.sizeBytes,
-    durationSeconds:
-      candidate.durationSeconds ??
-      bestNumber(payload, ["duration", "durationSeconds", "duration_sec"]),
+    durationSeconds: bestNumber(payload, [
+      "duration",
+      "durationSeconds",
+      "duration_sec",
+    ]),
     downloader: "savenow",
     host: request.host,
     endpoint: request.endpoint,
@@ -349,53 +350,74 @@ async function pollSaveNowProgress(
   downloadPayload: unknown,
   request: ReturnType<typeof buildSaveNowDownloadRequest>,
 ) {
-  const immediate = bestSaveNowMediaCandidate(downloadPayload);
-
-  if (immediate?.url) {
-    return downloadPayload;
+  const download = saveNowPayloadSchema.safeParse(downloadPayload);
+  if (!download.success)
+    throw new Error("SaveNow returned an invalid download response.");
+  if (download.data.success === false || download.data.success === 0) {
+    throw new Error(saveNowFailureMessage(download.data));
   }
-
   const progressUrl = saveNowProgressUrl(downloadPayload, request);
   const timeoutMs = Number(process.env.SAVENOW_TIMEOUT_MS) || defaultTimeoutMs;
   const deadline = Date.now() + timeoutMs;
-  let lastPayload: unknown = downloadPayload;
 
   while (Date.now() < deadline) {
     const payload = await requestSaveNowJson(progressUrl, "progress");
-    lastPayload = payload;
-
-    const candidate = bestSaveNowMediaCandidate(payload);
-
-    if (candidate?.url) {
-      return payload;
+    const progress = saveNowPayloadSchema.safeParse(payload);
+    if (!progress.success || progress.data.progress === undefined) {
+      throw new Error("SaveNow returned an invalid progress response.");
     }
-
+    // success=0 can still mean pending. Only progress=1000 is terminal.
+    if (progress.data.progress >= 1000) {
+      if (completedSaveNowMediaUrl(payload)) return payload;
+      throw new Error(saveNowFailureMessage(progress.data));
+    }
     await sleep(Number(process.env.SAVENOW_POLL_INTERVAL_MS) || 1_000);
   }
-
   throw new Error(
-    `SaveNow YouTube download did not finish within ${Math.round(
-      timeoutMs / 1000,
-    )}s. Last response: ${safeJsonPreview(lastPayload)}`,
+    `SaveNow YouTube download did not finish within ${Math.round(timeoutMs / 1000)}s.`,
   );
 }
 
-function bestSaveNowMediaCandidate(payload: unknown) {
-  return collectUrlCandidates(payload)
-    .filter((candidate) => isProbablyMediaUrl(candidate.url))
-    .filter((candidate) => {
-      const haystack =
-        `${candidate.path} ${candidate.url} ${candidate.mimeType ?? ""}`.toLowerCase();
+const saveNowPayloadSchema = z
+  .object({
+    success: z.union([z.boolean(), z.number()]).optional(),
+    progress: z.number().finite().optional(),
+    download_url: z.string().nullish(),
+    text: z.string().optional(),
+    message: z.string().optional(),
+  })
+  .passthrough();
 
-      return (
-        candidate.hasAudio !== false &&
-        candidate.hasVideo !== false &&
-        (haystack.includes(".mp4") ||
-          haystack.includes("video/mp4") ||
-          haystack.includes("download"))
-      );
-    })
-    .sort((a, b) => scoreUrlCandidate(b) - scoreUrlCandidate(a))[0];
+function completedSaveNowMediaUrl(payload: unknown) {
+  const parsed = saveNowPayloadSchema.safeParse(payload);
+  if (!parsed.success) return undefined;
+  const result = parsed.data;
+  if (
+    result.progress === undefined ||
+    result.progress < 1000 ||
+    (result.success !== true && result.success !== 1)
+  )
+    return undefined;
+  const url = result.download_url?.trim();
+  return url && isHttpUrl(url) ? url : undefined;
+}
+
+function saveNowFailureMessage(payload: z.infer<typeof saveNowPayloadSchema>) {
+  let detail =
+    payload.text?.trim() ||
+    payload.message?.trim() ||
+    "The job finished without a usable media file.";
+  for (const key of [
+    process.env.VIDEO_DOWNLOAD_API_KEY,
+    process.env.SAVENOW_API_KEY,
+  ]) {
+    if (key) detail = detail.replaceAll(key, "[redacted]");
+  }
+  detail = detail
+    .replace(/https?:\/\/\S+/gi, "[link]")
+    .replace(/<[^>]*>/g, "")
+    .slice(0, 240);
+  return `SaveNow download failed: ${detail}`;
 }
 
 function saveNowProgressUrl(
@@ -418,7 +440,8 @@ function saveNowProgressUrl(
     throw new Error("SaveNow did not return a progress id.");
   }
 
-  const endpoint = process.env.SAVENOW_PROGRESS_ENDPOINT ?? "/api/progress";
+  const endpoint =
+    process.env.SAVENOW_PROGRESS_ENDPOINT ?? "/ajax/progress.php";
   const url = new URL(endpoint, request.url.origin);
 
   url.searchParams.set("id", id);
@@ -434,16 +457,23 @@ async function requestSaveNowJson(url: URL, label: string) {
   );
 
   try {
-    const response = await fetch(url, { signal: controller.signal });
+    const response = await fetch(url, {
+      signal: controller.signal,
+      redirect: "manual",
+    });
 
     if (!response.ok) {
-      const body = (await response.text()).slice(0, 500).replace(/\s+/g, " ");
       throw new Error(
-        `SaveNow ${label} request failed: HTTP ${response.status}. ${body}`,
+        `SaveNow ${label} request failed: HTTP ${response.status}.`,
       );
     }
 
-    return response.json() as Promise<unknown>;
+    try {
+      const payload: unknown = await response.json();
+      return payload;
+    } catch {
+      throw new Error(`SaveNow ${label} returned invalid JSON.`);
+    }
   } finally {
     clearTimeout(timeout);
   }
@@ -1191,14 +1221,6 @@ function requireSaveNowApiKey() {
   }
 
   return key;
-}
-
-function safeJsonPreview(value: unknown) {
-  try {
-    return JSON.stringify(value).slice(0, 500);
-  } catch {
-    return "[unserializable response]";
-  }
 }
 
 function sleep(ms: number) {

@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { track } from "@/lib/analytics/client";
 
 type AudioContextValue = {
   activeId: string | null;
@@ -32,6 +33,7 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
       activeAudioRef.current = audio;
       setActiveId(id);
       await audio.play();
+      track("audio_play", { wavvId: id.replace(/^detail-/, "") });
     },
     [],
   );
